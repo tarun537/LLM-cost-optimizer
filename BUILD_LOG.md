@@ -121,6 +121,10 @@
   - Extended `WorkloadContext` with `analysisResult`, `analysisError`, `isAnalyzing`, `runCostAnalysis`, and `clearAnalysisResult` (preventing duplicate submissions and preserving workloads across navigation)
   - Built `chartData.ts` and modular dashboard sections (`FinancialSummarySection`, `ConditionalSavingsSection`, `DashboardChartsSection`, `WorkloadBreakdownSection`, `AssumptionsSection`) plus `ResultsDashboardPage` and `/results` navigation
   - Verified 27 frontend tests (including `ResultsDashboardPage.test.tsx` and `chartData.test.ts`) and 89 backend tests (116 total passing), Prettier, ESLint, TypeScript checks, and production builds
+  - **Conditional Savings Audit Fix (`2026-12-18`):**
+    - Removed source-model prompt-caching/batch carry-over from `conditionalEvaluation` in `costEngine.optimizations.ts` so the single best mutually exclusive conditional alternative's standalone verified cost is compared directly against compatible optimized spend
+    - Updated `AlternativeCard` in `WorkloadBreakdownSection.tsx` to show incremental savings vs. compatible spend (or `$0.00 additional savings` when an alternative exceeds compatible optimized spend)
+    - Added regression tests in `costEngine.test.ts` and `ResultsDashboardPage.test.tsx` (now 90 backend tests + 28 frontend tests = 118 total)
 - **Decisions & Tradeoffs:**
   - Implemented accessible, responsive HTML/CSS bar charts with pure TypeScript data helpers instead of installing Recharts, avoiding React 19 peer dependency conflicts and ~400 kB bundle growth
 - **Blockers / Open Questions:**

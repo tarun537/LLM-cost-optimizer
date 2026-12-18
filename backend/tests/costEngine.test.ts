@@ -757,4 +757,88 @@ describe('Deterministic cost engine — combined optimizations & invariants', ()
     expect(analysis.totals.potentialCombinedSavingsPercentage).toBe(expectedCombinedPct);
     expect(analysis.suitabilityDisclaimer).toMatch(/not empirical guarantees/i);
   });
+
+  it('computes conditional savings relative to compatible optimized spend without carrying over source-model caching or summing mutually exclusive alternatives', () => {
+    const workload: CostEngineWorkloadInput = {
+      id: 'audit-critical-gpt4o',
+      name: 'Critical Reasoning Pipeline',
+      taskType: 'reasoning',
+      provider: 'openai',
+      modelName: 'gpt-4o',
+      monthlyRequests: 120_000,
+      averageInputTokens: 4500,
+      averageOutputTokens: 600,
+      cacheableInputPercentage: 60,
+      batchEligible: false,
+      qualityRequirement: 'critical',
+      latencyRequirement: 'under_2s',
+    };
+
+    const gpt4o = findPricingModel('openai', 'gpt-4o').model!;
+    const mistralLarge = findPricingModel('mistral', 'mistral-large-4').model!;
+    const sonnet55 = findPricingModel('anthropic', 'claude-sonnet-5-5').model!;
+
+    const monthlyInM = (workload.monthlyRequests * workload.averageInputTokens) / 1_000_000; // 540M
+    const monthlyOutM = (workload.monthlyRequests * workload.averageOutputTokens) / 1_000_000; // 72M
+    const cachedInM = monthlyInM * (workload.cacheableInputPercentage / 100); // 324M
+    const uncachedInM = monthlyInM - cachedInM; // 216M
+
+    const expectedBaseline =
+      monthlyInM * gpt4o.inputUsdPerMillionTokens + monthlyOutM * gpt4o.outputUsdPerMillionTokens; // $2,070
+    const expectedCompatibleOpt =
+      cachedInM * gpt4o.caching!.cachedInputUsdPerMillionTokens +
+      uncachedInM * gpt4o.inputUsdPerMillionTokens +
+      monthlyOutM * gpt4o.outputUsdPerMillionTokens; // $1,665
+    const expectedValidatedSavings = expectedBaseline - expectedCompatibleOpt; // $405
+
+    const expectedMistralStandalone =
+      monthlyInM * mistralLarge.inputUsdPerMillionTokens +
+      monthlyOutM * mistralLarge.outputUsdPerMillionTokens; // $529.20 (no GPT-4o caching carry-over)
+    const expectedSonnetStandalone =
+      monthlyInM * sonnet55.inputUsdPerMillionTokens +
+      monthlyOutM * sonnet55.outputUsdPerMillionTokens; // $1,800.00 (> $1,665 compatible optimized)
+
+    const expectedAdditionalVsCompatible = expectedCompatibleOpt - expectedMistralStandalone; // $1,135.80
+    const expectedCombinedSavings = expectedBaseline - expectedMistralStandalone; // $1,540.80
+    const expectedCombinedPct = Number(
+      ((expectedCombinedSavings / expectedBaseline) * 100).toFixed(2),
+    ); // 74.43%
+
+    const result = analyzeWorkloadsCost({ workloads: [workload] });
+    const wl = result.workloads[0];
+
+    // Primary compatible results
+    expect(result.totals.baselineMonthlyCostUsd).toBe(expectedBaseline);
+    expect(result.totals.optimizedMonthlyCostUsd).toBe(expectedCompatibleOpt);
+    expect(result.totals.monthlySavingsUsd).toBe(expectedValidatedSavings);
+    expect(wl.appliedLevers).toEqual(['prompt_caching']);
+
+    // Mutually exclusive conditional alternatives remain marked for evaluation
+    expect(wl.alternativeGroups.conditional.length).toBe(2);
+    expect(wl.alternativeGroups.conditional.every((a) => a.compatibility.isEstimateOnly)).toBe(
+      true,
+    );
+    expect(
+      wl.alternativeGroups.conditional.every(
+        (a) => a.qualitySuitability === 'uncertain_needs_eval',
+      ),
+    ).toBe(true);
+
+    // Conditional upside picks only the single best alternative ($529.20) vs compatible ($1,665)
+    expect(result.totals.potentialAdditionalMonthlySavingsUsd).toBe(expectedAdditionalVsCompatible);
+    expect(result.totals.potentialCombinedMonthlyCostUsd).toBe(expectedMistralStandalone);
+    expect(result.totals.potentialCombinedSavingsPercentage).toBe(expectedCombinedPct);
+    expect(wl.conditionalEvaluation.note).toMatch(/critical.*under_2s|relative to compatible/i);
+
+    // Alternative costing more than compatible optimized spend ($1,800 > $1,665) yields $0 upside
+    expect(expectedSonnetStandalone).toBeGreaterThan(expectedCompatibleOpt);
+    const sonnetOnlyResult = analyzeWorkloadsCost({
+      workloads: [workload],
+      registry: [gpt4o, sonnet55],
+    });
+    expect(sonnetOnlyResult.totals.optimizedMonthlyCostUsd).toBe(expectedCompatibleOpt);
+    expect(sonnetOnlyResult.totals.potentialAdditionalMonthlySavingsUsd).toBe(0);
+    expect(sonnetOnlyResult.workloads[0].conditionalEvaluation.requiresEvaluation).toBe(false);
+    expect(sonnetOnlyResult.totals.potentialCombinedMonthlyCostUsd).toBe(expectedCompatibleOpt);
+  });
 });

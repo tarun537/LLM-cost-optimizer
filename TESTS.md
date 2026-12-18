@@ -7,17 +7,17 @@
 
 ## Phase 6 Results Dashboard Tests (Implemented & Verified)
 
-| ID   | Suite                | Location                                            | Description                                                                                             | Status            |
-| ---- | -------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------- |
-| F-08 | Dashboard Chart Data | `frontend/src/features/dashboard/chartData.test.ts` | Pure chart data preparation, compatible-only monthly totals, zero-spend empty states, lever aggregation | Passing (Phase 6) |
-| F-09 | Results Dashboard UI | `frontend/src/pages/ResultsDashboardPage.test.tsx`  | Financial summary, separated conditional savings, multi-workload breakdown, loading/error/rerun states  | Passing (Phase 6) |
+| ID   | Suite                | Location                                            | Description                                                                                                       | Status            |
+| ---- | -------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------- |
+| F-08 | Dashboard Chart Data | `frontend/src/features/dashboard/chartData.test.ts` | Pure chart data preparation, compatible-only monthly totals, zero-spend empty states, lever aggregation           | Passing (Phase 6) |
+| F-09 | Results Dashboard UI | `frontend/src/pages/ResultsDashboardPage.test.tsx`  | 6 tests: financial summary, separated conditional savings, expensive-alternative zero upside, loading/error/rerun | Passing (Phase 6) |
 
 ## Phase 5 Pricing & Cost Engine Tests (Implemented & Verified)
 
 | ID   | Suite            | Location                                         | Description                                                                                                    | Status            |
 | ---- | ---------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | ----------------- |
 | B-13 | Pricing Registry | `backend/tests/pricing.test.ts`                  | 7 tests: Phase 4/5 parity, Anthropic `$0.10` cache, DeepSeek Peak/Off-Peak, OpenAI EOL, Mistral aliases        | Passing (Phase 5) |
-| B-14 | Cost Engine      | `backend/tests/costEngine.test.ts`               | 22 deterministic tests covering baseline, 5 levers, compatible vs conditional isolation, Peak/Off-Peak         | Passing (Phase 5) |
+| B-14 | Cost Engine      | `backend/tests/costEngine.test.ts`               | 23 deterministic tests covering baseline, 5 levers, conditional-vs-compatible isolation, no caching carry-over | Passing (Phase 5) |
 | B-15 | Cost Engine API  | `backend/tests/costEngine.api.test.ts`           | Multi-workload `/analyze`, separated conditional savings, strict schema rejecting client pricing, `422`, `415` | Passing (Phase 5) |
 | F-07 | Review Cost UI   | `frontend/src/pages/WorkloadReviewPage.test.tsx` | Run Cost Analysis UI, compatible vs conditional savings callouts, unsupported pricing errors                   | Passing (Phase 5) |
 

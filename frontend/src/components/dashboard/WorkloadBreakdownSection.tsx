@@ -17,12 +17,18 @@ interface WorkloadBreakdownSectionProps {
 function AlternativeCard({
   alt,
   variant,
+  compatibleOptimizedCostUsd,
 }: {
   alt: AlternativeModelRecommendation;
   variant: 'compatible' | 'conditional';
+  compatibleOptimizedCostUsd: number;
 }) {
   const providerLabel = getOptionLabel(PROVIDER_OPTIONS, alt.provider);
   const isCompatible = variant === 'compatible';
+  const incrementalVsCompatible = Number(
+    (compatibleOptimizedCostUsd - alt.estimatedMonthlyCostUsd).toFixed(4),
+  );
+  const beatsCompatible = incrementalVsCompatible > 0;
 
   return (
     <div
@@ -46,13 +52,20 @@ function AlternativeCard({
         <span className="text-muted-foreground">
           Est. {formatUsd(alt.estimatedMonthlyCostUsd)}/mo
         </span>
-        <span
-          className={
-            isCompatible ? 'font-semibold text-emerald-700' : 'font-semibold text-amber-800'
-          }
-        >
-          {alt.savingsPercentage}% less (-{formatUsd(alt.estimatedMonthlySavingsUsd)}/mo)
-        </span>
+        {isCompatible ? (
+          <span className="font-semibold text-emerald-700">
+            {alt.savingsPercentage}% less (-{formatUsd(alt.estimatedMonthlySavingsUsd)}/mo)
+          </span>
+        ) : beatsCompatible ? (
+          <span className="font-semibold text-amber-800">
+            -{formatUsd(incrementalVsCompatible)}/mo vs. compatible ({alt.savingsPercentage}% vs.
+            baseline)
+          </span>
+        ) : (
+          <span className="font-medium text-muted-foreground">
+            Exceeds compatible spend ($0.00 additional savings)
+          </span>
+        )}
       </div>
 
       <p className="text-[11px] text-muted-foreground leading-relaxed">{alt.suitabilityNote}</p>
@@ -231,6 +244,7 @@ export function WorkloadBreakdownSection({
                           key={`${alt.provider}:${alt.modelId}`}
                           alt={alt}
                           variant="compatible"
+                          compatibleOptimizedCostUsd={item.optimizedMonthlyCostUsd}
                         />
                       ))}
                       {conditionalTop.map((alt) => (
@@ -238,6 +252,7 @@ export function WorkloadBreakdownSection({
                           key={`${alt.provider}:${alt.modelId}`}
                           alt={alt}
                           variant="conditional"
+                          compatibleOptimizedCostUsd={item.optimizedMonthlyCostUsd}
                         />
                       ))}
                     </div>

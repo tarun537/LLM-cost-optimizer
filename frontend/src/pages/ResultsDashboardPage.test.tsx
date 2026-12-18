@@ -462,4 +462,73 @@ describe('ResultsDashboardPage', () => {
       '/workloads/review',
     );
   });
+
+  it('labels conditional alternatives that exceed compatible optimized spend with zero additional savings', async () => {
+    const user = userEvent.setup();
+    saveStoredWorkloads([twoWorkloads[0]]);
+
+    const expensiveConditionalSummary: CostAnalysisSummary = {
+      ...referenceAnalysis,
+      totals: {
+        ...referenceAnalysis.totals,
+        workloadCount: 1,
+        baselineMonthlyCostUsd: 2070,
+        optimizedMonthlyCostUsd: 1665,
+        monthlySavingsUsd: 405,
+        annualSavingsUsd: 4860,
+        savingsPercentage: 19.57,
+        potentialAdditionalMonthlySavingsUsd: 0,
+        potentialAdditionalAnnualSavingsUsd: 0,
+        potentialCombinedMonthlyCostUsd: 1665,
+        potentialCombinedSavingsPercentage: 19.57,
+      },
+      workloads: [
+        {
+          ...referenceAnalysis.workloads[0],
+          baselineMonthlyCostUsd: 2070,
+          optimizedMonthlyCostUsd: 1665,
+          monthlySavingsUsd: 405,
+          annualSavingsUsd: 4860,
+          savingsPercentage: 19.57,
+          alternativeGroups: {
+            compatible: [],
+            conditional: [
+              {
+                ...referenceAnalysis.workloads[0].alternativeGroups.conditional[0],
+                provider: 'anthropic',
+                modelId: 'claude-sonnet-5-5',
+                displayName: 'Claude Sonnet 5.5',
+                estimatedMonthlyCostUsd: 1800,
+                estimatedMonthlySavingsUsd: 270,
+                savingsPercentage: 13.04,
+              },
+            ],
+            incompatible: [],
+          },
+          conditionalEvaluation: {
+            bestCandidate: null,
+            potentialAdditionalMonthlySavingsUsd: 0,
+            potentialAdditionalAnnualSavingsUsd: 0,
+            potentialOptimizedMonthlyCostWithEvalUsd: 1665,
+            requiresEvaluation: false,
+            note: 'No additional savings identified beyond validated compatible optimizations.',
+          },
+        },
+      ],
+    };
+
+    vi.spyOn(costEngineService, 'analyzeWorkloadsCost').mockResolvedValueOnce(
+      expensiveConditionalSummary,
+    );
+
+    renderFlow('/results');
+    await user.click(screen.getByRole('button', { name: /run cost analysis/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Claude Sonnet 5.5')).toBeTruthy();
+      expect(
+        screen.getByText(/exceeds compatible spend \(\$0\.00 additional savings\)/i),
+      ).toBeTruthy();
+    });
+  });
 });

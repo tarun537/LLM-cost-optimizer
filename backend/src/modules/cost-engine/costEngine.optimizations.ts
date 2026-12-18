@@ -990,51 +990,20 @@ export function runOptimizationPipeline(params: {
   };
 
   if (settings.enableModelDowngrade && classified.conditional.length > 0) {
+    // Evaluate only the single cheapest mutually exclusive conditional alternative using its
+    // standalone verified pricing (do not carry over source-model caching/batch assumptions).
     const bestCond = classified.conditional[0];
-    const cacheablePerReq = Math.floor(
-      (workload.averageInputTokens * workload.cacheableInputPercentage) / 100,
-    );
-    const condCachingEligible =
-      settings.enablePromptCaching &&
-      workload.cacheableInputPercentage > 0 &&
-      bestCond.model.caching !== null &&
-      cacheablePerReq >= bestCond.model.caching.minimumCacheableTokens;
+    const bestCondStandalonePico = bestCond.estimatedCostPico;
 
-    const condRealTimePico = calculateModelSegmentCostPico({
-      requests: workload.monthlyRequests,
-      averageInputTokens: workload.averageInputTokens,
-      averageOutputTokens: workload.averageOutputTokens,
-      model: bestCond.model,
-      useCaching: condCachingEligible,
-      cacheableInputPercentage: workload.cacheableInputPercentage,
-      useBatch: false,
-      pricingWindow,
-    }).totalCostPico;
-
-    const condBatchPico =
-      settings.enableBatchProcessing && workload.batchEligible && bestCond.model.batch !== null
-        ? calculateModelSegmentCostPico({
-            requests: workload.monthlyRequests,
-            averageInputTokens: workload.averageInputTokens,
-            averageOutputTokens: workload.averageOutputTokens,
-            model: bestCond.model,
-            useBatch: true,
-            pricingWindow,
-          }).totalCostPico
-        : condRealTimePico;
-
-    const bestCondPostLeversPico =
-      condBatchPico < condRealTimePico ? condBatchPico : condRealTimePico;
-
-    if (safePrimaryOptimizedPico > bestCondPostLeversPico) {
-      additionalConditionalSavingsPico = safePrimaryOptimizedPico - bestCondPostLeversPico;
+    if (safePrimaryOptimizedPico > bestCondStandalonePico) {
+      additionalConditionalSavingsPico = safePrimaryOptimizedPico - bestCondStandalonePico;
       conditionalEvaluation = {
         bestCandidate: bestCond.recommendation,
         potentialAdditionalMonthlySavingsUsd: picoToUsd(additionalConditionalSavingsPico),
         potentialAdditionalAnnualSavingsUsd: picoToUsd(additionalConditionalSavingsPico * 12n),
-        potentialOptimizedMonthlyCostWithEvalUsd: picoToUsd(bestCondPostLeversPico),
+        potentialOptimizedMonthlyCostWithEvalUsd: picoToUsd(bestCondStandalonePico),
         requiresEvaluation: true,
-        note: `Estimated additional savings if ${bestCond.model.displayName} passes quality (${workload.qualityRequirement}) and latency (${workload.latencyRequirement}) evaluation. Compatibility classification is an estimate, not a guarantee.`,
+        note: `Estimated additional savings if ${bestCond.model.displayName} passes quality (${workload.qualityRequirement}) and latency (${workload.latencyRequirement}) evaluation, relative to compatible optimized spend (${picoToUsd(safePrimaryOptimizedPico)}/mo). Does not reuse source-model caching assumptions; compatibility classification is an estimate, not a guarantee.`,
       };
     }
   }
