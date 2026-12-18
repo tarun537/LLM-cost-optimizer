@@ -112,6 +112,12 @@ Never commit real `.env` files or secrets. Only `.env.example` templates are tra
 - **`POST /api/cost-engine/analyze`:** Deterministically computes baseline monthly spend, primary optimized spend & savings from compatible optimizations only, separate conditional potential savings requiring evaluation, per-step optimization breakdowns across 5 levers (`model_downgrade`, `model_routing`, `prompt_caching`, `batch_processing`, `committed_capacity`), and separated `compatible`, `conditional`, and `incompatible` alternatives per workload.
 - **Strict Rules:** No LLM is ever called for pricing or savings calculations, client-supplied pricing fields are rejected (`400 VALIDATION_ERROR`), unsupported models fail explicitly (`422 UNSUPPORTED_MODEL_PRICING`), quality/latency suitability is explicitly marked as an estimate rather than a guarantee, cross-provider/cross-tier alternatives (`uncertain_needs_eval`) are excluded from primary optimized savings, and exact `BigInt` pico-dollar math + sequential mutually exclusive lever rules prevent double-counting.
 
+## 8b. Lead Capture & Transactional Email (Phase 7)
+
+- **`POST /api/leads`:** Validates inquiry fields (`name`, `email`, `company`, optional `jobTitle`, required `consent: true`, optional `analysisId`) with strict Zod schemas, records server-generated UTC `consentTimestamp`, enforces DB-level uniqueness on normalized email (`200 OK` on duplicate without overwriting or leaking PII), and limits requests per IP (`LEADS_RATE_LIMIT_MAX_REQUESTS` / `LEADS_RATE_LIMIT_WINDOW_MS`, `429 LEADS_RATE_LIMIT_EXCEEDED`).
+- **Transactional Email:** Uses Resend (`EMAIL_PROVIDER=resend` + `EMAIL_API_KEY` + `EMAIL_FROM_ADDRESS` in `backend/.env` only) with HTML-escaped and plain-text templates. Database storage succeeds independently of email delivery: if email fails or is unconfigured (`EMAIL_PROVIDER=none`), the lead remains persisted (`emailStatus: 'failed'`) and the API informs the user cleanly.
+- **Reverse Proxy & Rate Limiting:** Express `trust proxy` defaults to `false` (`TRUST_PROXY` env) so `X-Forwarded-For` cannot be spoofed directly; in-memory rate limiting is per process (multi-instance deployments require a shared store).
+
 ## 9. Local PostgreSQL Setup & Prisma Migrations
 
 Prisma is configured in `backend/prisma/schema.prisma` with `Analysis`, `Workload`, and `Lead` models, and an initial SQL migration is located at `backend/prisma/migrations/20261217000000_init/migration.sql`.

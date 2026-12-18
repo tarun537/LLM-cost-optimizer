@@ -129,3 +129,21 @@
   - Implemented accessible, responsive HTML/CSS bar charts with pure TypeScript data helpers instead of installing Recharts, avoiding React 19 peer dependency conflicts and ~400 kB bundle growth
 - **Blockers / Open Questions:**
   - Lead capture, transactional emails, and public shareable report URLs are deferred to later phases
+
+---
+
+## Phase 7 — Lead Capture & Transactional Email
+
+- **Date:** `2026-12-18`
+- **Status:** `[x] Completed`
+- **Planned Scope:**
+  - Expand `Lead` Prisma schema & migrate PostgreSQL, implement `POST /api/leads` with rate limiting and duplicate/concurrency safety, integrate Resend transactional email service, and add `LeadCaptureSection` on `ResultsDashboardPage`
+- **Actual Work Completed:**
+  - Added `EmailDeliveryStatus` enum and consent/delivery tracking fields (`name`, unique `email`, `company`, `jobTitle`, `consentGranted`, `consentText`, `consentTimestamp`, `emailStatus`, `emailAttempts`, `emailErrorCode`, `updatedAt`) to `Lead` in `backend/prisma/schema.prisma`, applied migration `20261218090800_add_lead_capture_fields`, and regenerated Prisma Client
+  - Implemented `backend/src/modules/email/` (`ResendEmailProvider` using official `resend` SDK, HTML-escaped + plain-text templates, 1 transient retry, safe unconfigured handling)
+  - Implemented `backend/src/modules/leads/` (`POST /api/leads`, strict Zod validation, `404 ANALYSIS_NOT_FOUND` verification, `P2002` duplicate protection without overwriting or leaking PII, independent DB save vs. email delivery, `TRUST_PROXY` + per-IP rate limiting)
+  - Integrated `LeadCaptureSection.tsx` on `ResultsDashboardPage.tsx` with React Hook Form + Zod
+  - Added `email.test.ts` (3 tests), `leads.test.ts` (7 tests including live PostgreSQL concurrency), and `LeadCaptureSection.test.tsx` (3 tests) — total 100 backend + 31 frontend = 131 tests
+- **Limitations:**
+  - Live Resend API delivery was not executed (no production sender domain or Resend API key configured in test environment; Resend is mocked in automated tests and `EMAIL_PROVIDER=none` in `.env.example`)
+  - Disposable email domain blocking was intentionally omitted rather than using a fragile homemade domain blacklist

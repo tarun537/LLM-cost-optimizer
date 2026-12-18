@@ -84,17 +84,35 @@ model Workload {
   @@index([provider, taskType])
 }
 
+enum EmailDeliveryStatus {
+  pending
+  sent
+  failed
+}
+
 model Lead {
-  id         String    @id @default(uuid())
-  analysisId String?
-  analysis   Analysis? @relation(fields: [analysisId], references: [id], onDelete: SetNull)
-  email      String
-  company    String?
-  createdAt  DateTime  @default(now())
+  id                 String              @id @default(uuid())
+  analysisId         String?
+  analysis           Analysis?           @relation(fields: [analysisId], references: [id], onDelete: SetNull)
+  name               String
+  email              String              @unique
+  company            String
+  jobTitle           String?
+  consentGranted     Boolean             @default(false)
+  consentText        String
+  consentTimestamp   DateTime
+  emailStatus        EmailDeliveryStatus @default(pending)
+  emailAttempts      Int                 @default(0)
+  emailLastAttemptAt DateTime?
+  emailSentAt        DateTime?
+  emailErrorCode     String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   @@index([analysisId])
   @@index([email])
   @@index([createdAt])
+  @@index([emailStatus])
 }
 
 model AiDailyUsage {

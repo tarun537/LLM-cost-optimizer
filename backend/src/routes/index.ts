@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response, Router } from 'express';
 import aiIntakeRouter from '../modules/ai-intake/aiIntake.routes';
 import costEngineRouter from '../modules/cost-engine/costEngine.routes';
+import leadsRouter from '../modules/leads/leads.routes';
 import pricingRouter from '../modules/pricing/pricing.routes';
 import { AppError } from '../utils/appError';
 import healthRouter from './health.routes';
@@ -11,16 +12,16 @@ apiRouter.use('/health', healthRouter);
 apiRouter.use('/ai-intake', aiIntakeRouter);
 apiRouter.use('/pricing', pricingRouter);
 apiRouter.use('/cost-engine', costEngineRouter);
+apiRouter.use('/leads', leadsRouter);
 
 /**
- * Future module route structure (Phase 6+).
+ * Future module route structure (Phase 8+).
  * Explicitly returns 501 Not Implemented so unimplemented endpoints
  * never pretend to be functional prematurely.
  */
 const futureModules = [
   { path: '/workloads', label: 'Workload' },
   { path: '/reports', label: 'Reports' },
-  { path: '/leads', label: 'Leads' },
 ] as const;
 
 for (const mod of futureModules) {

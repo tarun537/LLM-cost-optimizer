@@ -37,6 +37,27 @@ const rawEnvSchema = z
     AI_MAX_INPUT_LENGTH: z.coerce.number().int().min(100).max(10000).default(2000),
     AI_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
     AI_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(10),
+    TRUST_PROXY: z
+      .union([z.boolean(), z.string()])
+      .optional()
+      .transform((val): boolean | number => {
+        if (val === undefined || val === false || val === 'false' || val === '0') {
+          return false;
+        }
+        if (val === true || val === 'true') {
+          return true;
+        }
+        const parsedHops = Number(val);
+        return Number.isInteger(parsedHops) && parsedHops > 0 ? parsedHops : false;
+      }),
+    LEADS_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
+    LEADS_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(5),
+    EMAIL_PROVIDER: z.enum(['resend', 'none']).default('none'),
+    EMAIL_API_KEY: z.string().trim().min(1).optional(),
+    EMAIL_FROM_ADDRESS: z.string().trim().email().optional(),
+    EMAIL_FROM_NAME: z.string().trim().min(1).max(80).default('Meterline'),
+    EMAIL_TIMEOUT_MS: z.coerce.number().int().positive().max(30000).default(10000),
+    APP_URL: z.string().trim().url().default('http://localhost:5173'),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && !data.DATABASE_URL) {
@@ -63,6 +84,15 @@ export interface BackendEnv {
   AI_MAX_INPUT_LENGTH: number;
   AI_RATE_LIMIT_WINDOW_MS: number;
   AI_RATE_LIMIT_MAX_REQUESTS: number;
+  TRUST_PROXY: boolean | number;
+  LEADS_RATE_LIMIT_WINDOW_MS: number;
+  LEADS_RATE_LIMIT_MAX_REQUESTS: number;
+  EMAIL_PROVIDER: 'resend' | 'none';
+  EMAIL_API_KEY?: string;
+  EMAIL_FROM_ADDRESS?: string;
+  EMAIL_FROM_NAME: string;
+  EMAIL_TIMEOUT_MS: number;
+  APP_URL: string;
 }
 
 export function parseEnv(rawEnv: Record<string, string | undefined>): BackendEnv {
