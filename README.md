@@ -1,0 +1,157 @@
+# LLM Cost Optimizer
+
+> **Current Status:** Phase 5 — Pricing Database & Deterministic Cost Engine (Meterline)
+
+## 1. Project Overview
+
+**LLM Cost Optimizer** is a production-oriented web application designed to help engineering and product teams analyze their Large Language Model (LLM) workloads, compare model pricing and quality tiers across major providers, and identify cost-saving optimizations without degrading output quality.
+
+Phase 1 establishes a clean, modular monorepo foundation (`frontend/` + `backend/`) with TypeScript, Tailwind CSS, Express, Prisma ORM preparation, automated testing, linting, and CI.
+
+## 2. Target Users
+
+- **AI / ML Engineers & Full-Stack Developers** building LLM-powered features who want transparent token and cost modeling across providers.
+- **Engineering Managers & CTOs** at seed-to-growth startups monitoring monthly LLM API burn.
+- **Product & FinOps Teams** evaluating model routing, prompt caching, and open-weight alternatives.
+
+## 3. Technology Stack
+
+### Frontend (`frontend/`)
+
+- React + TypeScript + Vite
+- Tailwind CSS + shadcn/ui foundation (`components.json`, theme tokens, `cn` utility)
+- React Router (`react-router-dom`)
+- Axios (centralized API client)
+- Lucide React icons
+
+### Backend (`backend/`)
+
+- Node.js + Express + TypeScript
+- Zod (environment and request validation)
+- Prisma ORM + PostgreSQL (configured for Phase 3 data modeling)
+- `dotenv`, `cors`, `helmet`, `morgan`
+
+### Quality & Tooling
+
+- ESLint + Prettier
+- Vitest + Supertest
+- Git + GitHub Actions
+
+## 4. Installation Instructions
+
+1. **Clone the repository** and move into the project root:
+   ```bash
+   git clone <REPOSITORY_URL>
+   cd llm-cost-optimizer
+   ```
+2. **Install all workspace dependencies**:
+   ```bash
+   npm run install:all
+   ```
+3. **Configure environment variables** by copying the example files:
+   ```bash
+   cp .env.example .env
+   cp frontend/.env.example frontend/.env
+   cp backend/.env.example backend/.env
+   ```
+4. **Generate the Prisma client** (no live database connection is needed in Phase 1):
+   ```bash
+   npm --workspace=backend run prisma:generate
+   ```
+
+## 5. Development Commands
+
+Run all commands from the repository root:
+
+| Command                | Description                                                 |
+| ---------------------- | ----------------------------------------------------------- |
+| `npm run install:all`  | Install root, frontend, and backend dependencies            |
+| `npm run dev`          | Start backend (`:4000`) and frontend (`:5173`) concurrently |
+| `npm run dev:frontend` | Start only the Vite frontend dev server                     |
+| `npm run dev:backend`  | Start only the Express backend dev server                   |
+| `npm run build`        | Build both backend and frontend for production              |
+| `npm run lint`         | Run ESLint across backend and frontend                      |
+| `npm run typecheck`    | Run TypeScript type checks across both workspaces           |
+| `npm run test`         | Run Vitest suites in backend and frontend                   |
+| `npm run format`       | Format codebase with Prettier                               |
+| `npm run format:check` | Check Prettier formatting                                   |
+
+## 6. Environment Variables
+
+Never commit real `.env` files or secrets. Only `.env.example` templates are tracked in Git.
+
+- **Root (`.env.example`)**: `NODE_ENV`
+- **Frontend (`frontend/.env.example`)**:
+  - `VITE_API_BASE_URL` — Base URL for the backend API (e.g., `http://localhost:4000/api`)
+- **Backend (`backend/.env.example`)**:
+  - `NODE_ENV` — `development` | `test` | `production`
+  - `PORT` — HTTP listen port (default `4000`)
+  - `CLIENT_ORIGIN` — Allowed CORS origin(s) for the frontend (comma-separated supported)
+  - `JSON_BODY_LIMIT` — Express JSON body size limit (default `1mb`)
+  - `DATABASE_URL` — PostgreSQL connection string for Prisma (required in `production`; optional for stateless `GET /api/health` in `development`/`test`)
+  - `LLM_PROVIDER` — AI intake provider identifier (`gemini` or `openai` supported via `llmProviderFactory`, default `gemini`)
+  - `LLM_API_KEY` — Backend-only provider API key (never exposed to Vite; optional so manual workload entry always works)
+  - `LLM_MODEL` — Extraction model ID (`gemini-3.5-flash-lite` default; `gemini-2.5-flash-lite`, `gpt-4o-mini`, `gpt-4o` also verified for budget accounting)
+  - `LLM_TIMEOUT_MS` — Provider request timeout in milliseconds (default `15000`)
+  - `AI_DAILY_BUDGET_USD` — Hard UTC daily spending cap in USD (`<= 5`, default `5`)
+  - `AI_MAX_INPUT_LENGTH` — Max character length for workload descriptions (default `2000`)
+  - `AI_RATE_LIMIT_WINDOW_MS` — Per-IP rate-limit window in ms (default `60000`)
+  - `AI_RATE_LIMIT_MAX_REQUESTS` — Max AI extraction requests per IP per window (default `10`)
+
+## 7. AI Workload Extraction & Spending Cap (`POST /api/ai-intake/extract`)
+
+- **Endpoint:** `POST /api/ai-intake/extract` (requires `Content-Type: application/json`, body `{ "description": "..." }` between `10` and `AI_MAX_INPUT_LENGTH` characters).
+- **Supported Providers:** Google Gemini (`@google/genai` SDK via `GeminiExtractionProvider`) and OpenAI (`openai` SDK via `OpenAiExtractionProvider`), selected dynamically by `createLlmExtractionProvider`.
+- **Extraction Contract:** Returns `{ success: true, data: { workload, confidence, missingFields, uncertainFields, clarificationQuestions }, timestamp }`. Does not generate IDs or calculate pricing/savings.
+- **Worst-Case `$5/day` UTC Budget Cap:** Backed by the PostgreSQL `AiDailyUsage` table (`20261217095039_add_ai_daily_usage`). Before calling the provider, the backend computes the request's maximum worst-case USD cost from verified model pricing, `calculateWorstCaseMaxInputTokens(AI_MAX_INPUT_LENGTH)`, and `maxOutputTokens` (`800`), reserving that full worst-case amount atomically in PostgreSQL and rejecting requests when the cap cannot cover it. Actual token usage (including Gemini thinking tokens) is reconciled honestly afterward without silent clamping.
+- **Per-IP Rate Limiting:** Configurable in-memory per-IP rate limiter (`429 AI_RATE_LIMIT_EXCEEDED`). Note: in-memory enforcement is per server instance.
+
+## 8. Pricing Database & Deterministic Cost Engine (Phase 5)
+
+- **`GET /api/pricing`:** Lists verified models from `backend/src/modules/pricing/pricing.registry.ts` (supports `?provider=...&includeDeprecated=true|false`).
+- **`POST /api/cost-engine/analyze`:** Deterministically computes baseline monthly spend, optimized monthly spend, monthly/annual savings, savings %, per-step optimization breakdowns across 5 levers (`model_downgrade`, `model_routing`, `prompt_caching`, `batch_processing`, `committed_capacity`), and up to 3 compatible alternative models per workload.
+- **Strict Rules:** No LLM is ever called for pricing or savings calculations, client-supplied pricing fields are rejected (`400 VALIDATION_ERROR`), unsupported models fail explicitly (`422 UNSUPPORTED_MODEL_PRICING`), and exact `BigInt` pico-dollar math + sequential mutually exclusive lever rules prevent double-counting.
+
+## 9. Local PostgreSQL Setup & Prisma Migrations
+
+Prisma is configured in `backend/prisma/schema.prisma` with `Analysis`, `Workload`, and `Lead` models, and an initial SQL migration is located at `backend/prisma/migrations/20261217000000_init/migration.sql`.
+
+1. **Ensure PostgreSQL is installed and running locally** (default port `5432`), and create the database:
+   ```bash
+   createdb llm_optimizer
+   ```
+2. **Configure `backend/.env`** (copied from `backend/.env.example`) with your local PostgreSQL credentials:
+   ```env
+   DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/llm_optimizer
+   ```
+3. **Generate the Prisma Client**:
+   ```bash
+   npm --workspace=backend run prisma:generate
+   ```
+4. **Apply migrations** once PostgreSQL is running:
+   ```bash
+   npm --workspace=backend run prisma:migrate:deploy
+   ```
+   _(For schema changes during active development, use `npm --workspace=backend run prisma:migrate:dev`.)_
+5. **Verify health & database readiness endpoints**:
+   - `GET /api/health` — Returns `200 OK` when the Express API is running.
+   - `GET /api/health/ready` — Returns `200 OK` when PostgreSQL is reachable via Prisma, or `503 Service Unavailable` when unavailable.
+
+## 9. Deployment
+
+- **Frontend**: Deploy `frontend/dist` to a static host (Vercel, Netlify, or Cloudflare Pages) with `VITE_API_BASE_URL` pointing to the deployed backend URL.
+- **Backend**: Build with `npm run build:backend` and run `npm --workspace=backend run start` on a Node.js host (Render, Railway, Fly.io, or Cloud Run) with production `DATABASE_URL` and `CLIENT_ORIGIN` configured.
+- _(Detailed deployment runbooks will be expanded in later phases.)_
+
+## 10. Architectural Decisions
+
+- **Independent npm workspaces (`frontend/` and `backend/`)**: Keeps client and server dependencies, builds, and runtime concerns strictly separated while enabling single-command coordination from the root.
+- **Separate `app.ts` and `server.ts` in backend**: Allows Supertest integration tests to exercise the Express app without binding a network port.
+- **Lazy Prisma initialization**: Prevents startup failures when running stateless health checks or CI unit tests before PostgreSQL models are introduced.
+
+## 11. Screenshots & Demo Video
+
+- **Screenshots**: Place phase screenshots under `docs/screenshots/`.
+  - `[Placeholder: Phase 1 Landing Page & API Connectivity Indicator]`
+- **Demo Video**:
+  - `[Placeholder: Walkthrough video link to be added upon feature completion]`

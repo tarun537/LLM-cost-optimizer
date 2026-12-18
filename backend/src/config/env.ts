@@ -1,0 +1,99 @@
+import dotenv from 'dotenv';
+import { z } from 'zod';
+
+dotenv.config();
+
+export const MAX_HARD_DAILY_BUDGET_USD = 5;
+
+const databaseUrlSchema = z
+  .string()
+  .trim()
+  .min(1, 'DATABASE_URL cannot be empty')
+  .refine(
+    (val) => val.startsWith('postgresql://') || val.startsWith('postgres://'),
+    'DATABASE_URL must be a valid PostgreSQL connection string (postgresql:// or postgres://)',
+  );
+
+const rawEnvSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().max(65535).default(4000),
+    CLIENT_ORIGIN: z.string().trim().min(1).default('http://localhost:5173'),
+    JSON_BODY_LIMIT: z.string().trim().min(1).default('1mb'),
+    DATABASE_URL: databaseUrlSchema.optional(),
+    LLM_PROVIDER: z.string().trim().toLowerCase().min(1).default('gemini'),
+    LLM_API_KEY: z.string().trim().min(1).optional(),
+    LLM_MODEL: z.string().trim().min(1).default('gemini-3.5-flash-lite'),
+    LLM_TIMEOUT_MS: z.coerce.number().int().positive().max(60000).default(15000),
+    AI_DAILY_BUDGET_USD: z.coerce
+      .number()
+      .finite()
+      .positive()
+      .max(
+        MAX_HARD_DAILY_BUDGET_USD,
+        `AI_DAILY_BUDGET_USD cannot exceed $${MAX_HARD_DAILY_BUDGET_USD}`,
+      )
+      .default(MAX_HARD_DAILY_BUDGET_USD),
+    AI_MAX_INPUT_LENGTH: z.coerce.number().int().min(100).max(10000).default(2000),
+    AI_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+    AI_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(10),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === 'production' && !data.DATABASE_URL) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['DATABASE_URL'],
+        message: 'DATABASE_URL is required in production mode',
+      });
+    }
+  });
+
+export interface BackendEnv {
+  NODE_ENV: 'development' | 'test' | 'production';
+  PORT: number;
+  CLIENT_ORIGIN: string;
+  clientOrigins: string[];
+  JSON_BODY_LIMIT: string;
+  DATABASE_URL?: string;
+  LLM_PROVIDER: string;
+  LLM_API_KEY?: string;
+  LLM_MODEL: string;
+  LLM_TIMEOUT_MS: number;
+  AI_DAILY_BUDGET_USD: number;
+  AI_MAX_INPUT_LENGTH: number;
+  AI_RATE_LIMIT_WINDOW_MS: number;
+  AI_RATE_LIMIT_MAX_REQUESTS: number;
+}
+
+export function parseEnv(rawEnv: Record<string, string | undefined>): BackendEnv {
+  const normalizedInput: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(rawEnv)) {
+    normalizedInput[key] = value?.trim() ? value : undefined;
+  }
+
+  const parsed = rawEnvSchema.safeParse(normalizedInput);
+
+  if (!parsed.success) {
+    const details = parsed.error.flatten().fieldErrors;
+    throw new Error(`Invalid backend environment variables: ${JSON.stringify(details)}`);
+  }
+
+  const clientOrigins = parsed.data.CLIENT_ORIGIN.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  return {
+    ...parsed.data,
+    clientOrigins: clientOrigins.length > 0 ? clientOrigins : ['http://localhost:5173'],
+  };
+}
+
+let cachedEnv: BackendEnv;
+try {
+  cachedEnv = parseEnv(process.env);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : 'Invalid backend environment variables');
+  process.exit(1);
+}
+
+export const env: BackendEnv = cachedEnv;

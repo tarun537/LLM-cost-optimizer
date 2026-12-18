@@ -1,0 +1,50 @@
+# Model Quality Tiers — LLM Cost Optimizer
+
+> **Policy:** Do not fabricate benchmark scores or assume a cheaper model is automatically suitable for every workload. Quality suitability is gated by capability tier, context window, and latency constraints, and cross-tier or cross-provider alternatives are explicitly flagged as `uncertain_needs_eval`.
+
+---
+
+## Tier Definitions
+
+- **`frontier` (Tier 1 — Complex Reasoning & Critical Quality):** Supports `basic`, `medium`, `high`, and `critical` quality workloads (complex reasoning, high-stakes code generation, multi-step synthesis).
+- **`balanced` (Tier 2 — General Production):** Supports `basic`, `medium`, and `high` quality workloads (standard RAG, customer support, structured extraction, summarization).
+- **`fast` (Tier 3 — High-Volume / Low-Latency / Cost-Optimized):** Primarily suited for `basic` and `medium` (and selected `high`-quality extraction/classification) workloads; **never** recommended automatically for `critical` quality workloads.
+
+---
+
+## Provider Classifications (`backend/src/modules/pricing/pricing.registry.ts`)
+
+### 1. OpenAI (`https://openai.com/api/pricing/`, checked `2026-12-18`)
+
+- `gpt-4o` — `frontier` (`128k` context, `16,384` max output) | Quality: `basic..critical` | Latency: `flexible`, `under_5s`, `under_2s`
+- `gpt-4.1` — `frontier` (`1M` context, `32,768` max output) | Quality: `basic..critical` | Latency: `flexible`, `under_5s`, `under_2s`
+- `gpt-4.1-mini` — `balanced` (`1M` context, `32,768` max output) | Quality: `basic..high` | Latency: `flexible`, `under_5s`, `under_2s`
+- `gpt-4o-mini` — `fast` (`128k` context, `16,384` max output) | Quality: `basic..high` | Latency: `flexible..under_500ms`
+
+### 2. Anthropic (`https://www.anthropic.com/pricing`, checked `2026-12-18`)
+
+- `claude-sonnet-5-5` — `frontier` (`1M` context, `128k` max output) | Quality: `basic..critical` | Latency: `flexible`, `under_5s`, `under_2s`
+- `claude-haiku-5-5` — `fast` (`1M` context, `128k` max output) | Quality: `basic..high` | Latency: `flexible..under_500ms`
+
+### 3. Google (`https://ai.google.dev/gemini-api/docs/models`, checked `2026-12-18`)
+
+- `gemini-3.5-flash-lite` — `fast` (`1M` context, `65,536` max output) | Quality: `basic..high` | Latency: `flexible..under_500ms`
+- `gemini-2.5-flash-lite` — `fast` (`1M` context, `65,536` max output) | Quality: `basic..medium` | Latency: `flexible..under_500ms`
+- `gemini-2.5-flash` (`deprecated`) — `balanced` | Retained for baseline cost lookup only
+- `gemini-2.5-pro` (`deprecated`) — `frontier` | Retained for baseline cost lookup only
+
+### 4. Mistral (`https://docs.mistral.ai`, checked `2026-12-18`)
+
+- `mistral-large-latest` — `frontier` (`1M` context) | Quality: `basic..critical` | Latency: `flexible`, `under_5s`, `under_2s`
+- `mistral-small-latest` — `fast` (`256k` context) | Quality: `basic..medium` | Latency: `flexible..under_500ms`
+
+### 5. DeepSeek (`https://api-docs.deepseek.com`, checked `2026-12-18`)
+
+- `deepseek-flash` — `fast` (unverified context window omitted; excluded from large-context automatic recommendations) | Quality: `basic..high` | Latency: `flexible`, `under_5s`, `under_2s`
+
+---
+
+## Suitability & Evaluation Rules
+
+- Any alternative stepping down a capability tier (e.g. `frontier` -> `fast`) or switching provider families is labeled `uncertain_needs_eval` with explicit evaluation trade-offs.
+- Models with `status: 'deprecated'` or `contextWindow: null` are excluded from automatic downgrade/alternative recommendations.

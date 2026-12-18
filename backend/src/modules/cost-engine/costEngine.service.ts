@@ -1,0 +1,136 @@
+import { AppError } from '../../utils/appError';
+import { PRICING_REGISTRY } from '../pricing/pricing.registry';
+import { findPricingModel, resolveEffectiveRates } from '../pricing/pricing.service';
+import type { PricingModelEntry } from '../pricing/pricing.types';
+import {
+  calculateBaselineCost,
+  calculateSavingsPercentage,
+  picoToUsd,
+} from './costEngine.calculator';
+import {
+  CALCULATION_SEQUENCE,
+  DOUBLE_COUNTING_GUARDS,
+  runOptimizationPipeline,
+} from './costEngine.optimizations';
+import type {
+  CostAnalysisSummary,
+  CostEngineWorkloadInput,
+  OptimizationSettingsInput,
+  WorkloadCostAnalysisResult,
+} from './costEngine.types';
+
+const DEFAULT_OPTIMIZATION_SETTINGS: OptimizationSettingsInput = {
+  enableModelDowngrade: true,
+  enablePromptCaching: true,
+  enableBatchProcessing: true,
+  enableModelRouting: true,
+  enableCommittedCapacity: true,
+};
+
+export function analyzeWorkloadsCost(params: {
+  workloads: CostEngineWorkloadInput[];
+  optimizationSettings?: OptimizationSettingsInput;
+  registry?: readonly PricingModelEntry[];
+}): CostAnalysisSummary {
+  const registry = params.registry ?? PRICING_REGISTRY;
+  const settings = params.optimizationSettings ?? DEFAULT_OPTIMIZATION_SETTINGS;
+
+  let totalBaselinePico = 0n;
+  let totalOptimizedPico = 0n;
+  const workloadResults: WorkloadCostAnalysisResult[] = [];
+
+  for (const workload of params.workloads) {
+    const lookup = findPricingModel(workload.provider, workload.modelName, registry);
+    if (!lookup.supported || !lookup.model) {
+      throw new AppError(
+        lookup.reason ?? `Unsupported model pricing for ${workload.provider}:${workload.modelName}`,
+        422,
+        'UNSUPPORTED_MODEL_PRICING',
+        {
+          workloadName: workload.name,
+          provider: workload.provider,
+          modelName: workload.modelName,
+        },
+      );
+    }
+
+    const currentModel = lookup.model;
+    const baseline = calculateBaselineCost(workload, currentModel);
+    const effectiveRates = resolveEffectiveRates(currentModel, workload.averageInputTokens);
+    const pipeline = runOptimizationPipeline({
+      workload,
+      currentModel,
+      settings,
+      registry,
+    });
+
+    const savingsPico =
+      pipeline.baselineCostPico > pipeline.optimizedCostPico
+        ? pipeline.baselineCostPico - pipeline.optimizedCostPico
+        : 0n;
+    const annualSavingsPico = savingsPico * 12n;
+
+    totalBaselinePico += pipeline.baselineCostPico;
+    totalOptimizedPico += pipeline.optimizedCostPico;
+
+    const appliedLevers = pipeline.steps.filter((s) => s.status === 'applied').map((s) => s.lever);
+
+    const skippedLevers = pipeline.steps
+      .filter((s): s is typeof s & { status: 'skipped' | 'unavailable' } => s.status !== 'applied')
+      .map((s) => ({
+        lever: s.lever,
+        status: s.status,
+        reason: s.reason,
+      }));
+
+    workloadResults.push({
+      workloadId: workload.id,
+      workloadName: workload.name,
+      currentModel: {
+        provider: currentModel.provider,
+        modelId: currentModel.modelId,
+        displayName: currentModel.displayName,
+        inputUsdPerMillionTokens: effectiveRates.inputUsdPerMillionTokens,
+        outputUsdPerMillionTokens: effectiveRates.outputUsdPerMillionTokens,
+        sourceUrl: currentModel.sourceUrl,
+        lastVerifiedDate: currentModel.lastVerifiedDate,
+      },
+      usageSummary: {
+        monthlyRequests: workload.monthlyRequests,
+        monthlyInputTokens: baseline.monthlyInputTokens,
+        monthlyOutputTokens: baseline.monthlyOutputTokens,
+      },
+      baselineMonthlyCostUsd: picoToUsd(pipeline.baselineCostPico),
+      baselineInputCostUsd: picoToUsd(baseline.inputCostPico),
+      baselineOutputCostUsd: picoToUsd(baseline.outputCostPico),
+      optimizedMonthlyCostUsd: picoToUsd(pipeline.optimizedCostPico),
+      monthlySavingsUsd: picoToUsd(savingsPico),
+      annualSavingsUsd: picoToUsd(annualSavingsPico),
+      savingsPercentage: calculateSavingsPercentage(pipeline.baselineCostPico, savingsPico),
+      optimizationSteps: pipeline.steps,
+      appliedLevers,
+      skippedLevers,
+      ...(pipeline.routingAllocation ? { routingAllocation: pipeline.routingAllocation } : {}),
+      alternatives: pipeline.alternatives,
+    });
+  }
+
+  const totalSavingsPico =
+    totalBaselinePico > totalOptimizedPico ? totalBaselinePico - totalOptimizedPico : 0n;
+
+  return {
+    currency: 'USD',
+    pricingBasis: 'official_verified_registry',
+    calculationSequence: CALCULATION_SEQUENCE,
+    doubleCountingGuards: DOUBLE_COUNTING_GUARDS,
+    totals: {
+      workloadCount: workloadResults.length,
+      baselineMonthlyCostUsd: picoToUsd(totalBaselinePico),
+      optimizedMonthlyCostUsd: picoToUsd(totalOptimizedPico),
+      monthlySavingsUsd: picoToUsd(totalSavingsPico),
+      annualSavingsUsd: picoToUsd(totalSavingsPico * 12n),
+      savingsPercentage: calculateSavingsPercentage(totalBaselinePico, totalSavingsPico),
+    },
+    workloads: workloadResults,
+  };
+}

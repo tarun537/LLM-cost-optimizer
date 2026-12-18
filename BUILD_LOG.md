@@ -1,0 +1,110 @@
+# Build Log — LLM Cost Optimizer
+
+> **Instructions:** Record honest, factual daily progress, decisions, blockers, and time spent as work actually occurs. Do not invent completed work or hours for future days.
+
+---
+
+## Day 1 — Project Foundation (Phase 1)
+
+- **Date:** `[YYYY-MM-DD]`
+- **Status:** `[ ] Pending / [ ] In Progress / [ ] Completed`
+- **Hours Spent:** `[TBD]`
+- **Planned Scope:**
+  - Monorepo setup (`frontend/`, `backend/`, root `package.json`)
+  - Frontend & backend foundation, health check, Prisma preparation, CI, and documentation templates
+- **Actual Work Completed:**
+  - `[Record actual tasks completed and verified here]`
+- **Decisions & Tradeoffs:**
+  - `[Record key architectural decisions]`
+- **Blockers / Open Questions:**
+  - `[Record any blockers encountered]`
+
+---
+
+## Day 2 — `[Pending]`
+
+- **Date:** `[YYYY-MM-DD]`
+- **Status:** `[ ] Pending`
+- **Hours Spent:** `[TBD]`
+- **Planned Scope:** `[TBD]`
+- **Actual Work Completed:** `[Pending]`
+- **Decisions & Tradeoffs:** `[Pending]`
+- **Blockers / Open Questions:** `[Pending]`
+
+---
+
+## Day 3 — Phase 3: Backend Foundation and Database
+
+- **Date:** `2026-12-17`
+- **Status:** `[x] Completed`
+- **Hours Spent:** `[Recorded in project tracking]`
+- **Planned Scope:**
+  - PostgreSQL + Prisma schema (`Analysis`, `Workload`, `Lead`), initial migration SQL, and graceful Prisma lifecycle
+  - Backend environment validation (`parseEnv`), request validation middleware (`validateRequest`), `GET /api/health/ready`, and unit/integration tests
+- **Actual Work Completed:**
+  - Added `Analysis`, `Workload`, and `Lead` models plus domain enums in `backend/prisma/schema.prisma` and generated `backend/prisma/migrations/20261217000000_init/migration.sql`
+  - Hardened `env.ts`, `prisma.ts`, `errorHandler.ts`, `validateRequest.ts`, `apiResponse.ts`, `app.ts`, and `server.ts`
+  - Added `GET /api/health/ready` returning `200` when PostgreSQL is reachable and `503 DATABASE_UNAVAILABLE` otherwise
+  - Verified 20 backend tests and 13 frontend tests, Prettier, ESLint, TypeScript checks, and production builds
+- **Decisions & Tradeoffs:**
+  - Kept `DATABASE_URL` optional in `development`/`test` while requiring it in `production` so stateless `/api/health` and mocked tests run cleanly without a live PostgreSQL server
+  - Generated offline initial migration SQL via `prisma migrate diff` because no local PostgreSQL daemon was running on port 5432
+- **Blockers / Open Questions:**
+  - Local PostgreSQL service was not running during Phase 3 verification (`pg_isready`: no response on port 5432), so `prisma migrate deploy` against a live database remains to be executed once PostgreSQL is started
+
+---
+
+## Day 4 — Phase 4: AI-Powered Workload Extraction
+
+- **Date:** `2026-12-17`
+- **Status:** `[x] Completed`
+- **Hours Spent:** `[Recorded in project tracking]`
+- **Planned Scope:**
+  - OpenAI backend integration (`POST /api/ai-intake/extract`) with structured JSON output and strict Zod validation
+  - PostgreSQL-backed `$5/day` UTC budget reservation/reconciliation (`AiDailyUsage`), per-IP rate limiting, and frontend AI intake + editable confirmation flow
+- **Actual Work Completed:**
+  - Installed `openai` and `@google/genai` SDKs in `backend` and implemented `LlmExtractionProvider`, `GeminiExtractionProvider`, `OpenAiExtractionProvider`, and `createLlmExtractionProvider` factory (`LLM_PROVIDER=gemini` / `openai`)
+  - Verified `gemini-3.5-flash-lite` model ID and Standard Paid Tier pricing (`$0.30`/1M input, `$2.50`/1M output including thinking tokens) against official `ai.google.dev` documentation
+  - Added `AiDailyUsage` model and applied migration `20261217095039_add_ai_daily_usage` to PostgreSQL `llm_optimizer`
+  - Corrected `aiBudget.service.ts` to reserve the full worst-case input+output token cost atomically before calling the provider and reconcile exact actual usage afterward without silent clamping
+  - Verified concurrent PostgreSQL row-locking budget reservations against live `llm_optimizer` (`aiBudget.pg.test.ts`), mocked provider/API tests, and frontend AI intake tests (no paid LLM calls executed)
+- **Decisions & Tradeoffs:**
+  - Disabled automatic SDK retries (`attempts: 1` for Gemini, `maxRetries: 0` for OpenAI) so one server budget reservation cannot trigger hidden duplicate upstream billing attempts
+  - Used per-process in-memory per-IP rate limiting (explicitly documented as non-distributed across multiple server instances) alongside PostgreSQL-backed `$5/day` budget accounting
+- **Blockers / Open Questions:**
+  - Live paid Gemini/OpenAI API calls were intentionally not executed during automated verification (mocked in tests); server-side worst-case reservation relies on upstream providers honoring `maxOutputTokens` and published pricing remaining current
+
+---
+
+## Day 5 — Phase 5: Pricing Database & Deterministic Cost Engine
+
+- **Date:** `2026-12-18`
+- **Status:** `[x] Completed`
+- **Hours Spent:** `[Recorded in project tracking]`
+- **Planned Scope:**
+  - Unified verified pricing registry (`backend/src/modules/pricing/`) shared with Phase 4 budget accounting
+  - Deterministic cost calculation engine (`backend/src/modules/cost-engine/`) implementing baseline cost, 5 optimization levers, non-double-counting pipeline, and up to 3 compatible alternatives
+  - API endpoints (`GET /api/pricing`, `POST /api/cost-engine/analyze`), minimal review-page integration, automated tests, and documentation
+- **Actual Work Completed:**
+  - Verified official pricing and model limits for OpenAI, Anthropic, Google Gemini, Mistral, and DeepSeek (`PRICING_SOURCES.md`, `MODEL_TIERS.md`)
+  - Built `pricing.registry.ts`, `pricing.service.ts`, `pricing.routes.ts`, and unified `aiModelPricing.ts` to read from the same registry
+  - Implemented `BigInt` pico-dollar arithmetic (`costEngine.calculator.ts`) and sequential non-double-counting lever pipeline (`costEngine.optimizations.ts`, `costEngine.service.ts`, `costEngine.routes.ts`)
+  - Wired `Run Cost Analysis` in `WorkloadReviewPage.tsx` via `costEngineService.ts`
+  - Verified 81 backend tests and 19 frontend tests, Prettier, ESLint, TypeScript checks, and production builds
+- **Decisions & Tradeoffs:**
+  - Used `BigInt` pico-dollars (`1 USD = 10^12 pico-USD`) to avoid floating-point rounding drift across token prices like `$0.006/1M` and `$0.075/1M`
+  - Marked committed capacity `unavailable` on public pay-as-you-go registry entries lacking uniform monthly commitment terms rather than inventing arbitrary commitment discounts
+- **Blockers / Open Questions:**
+  - None for Phase 5; interactive Phase 6 dashboard, charts, lead capture, and shareable report URLs are deferred to Phase 6
+
+---
+
+## Day 6 — `[Pending]`
+
+- **Date:** `[YYYY-MM-DD]`
+- **Status:** `[ ] Pending`
+- **Hours Spent:** `[TBD]`
+- **Planned Scope:** `[TBD]`
+- **Actual Work Completed:** `[Pending]`
+- **Decisions & Tradeoffs:** `[Pending]`
+- **Blockers / Open Questions:** `[Pending]`

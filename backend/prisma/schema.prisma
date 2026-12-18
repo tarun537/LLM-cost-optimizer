@@ -1,0 +1,112 @@
+// Prisma schema for Meterline (LLM Cost Optimizer).
+// Phase 3: Core persistence models prepared for future workload intake,
+// deterministic cost analysis, shareable reports, and lead capture.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TaskType {
+  classification
+  customer_support
+  code_generation
+  content_generation
+  data_extraction
+  summarization
+  reasoning
+  translation
+  other
+}
+
+enum LlmProvider {
+  openai
+  anthropic
+  google
+  mistral
+  deepseek
+  other_self_hosted
+}
+
+enum QualityRequirement {
+  basic
+  medium
+  high
+  critical
+}
+
+enum LatencyRequirement {
+  flexible
+  under_5s
+  under_2s
+  under_500ms
+}
+
+model Analysis {
+  id             String     @id @default(uuid())
+  publicId       String     @unique @default(cuid())
+  inputSnapshot  Json
+  resultSnapshot Json?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  expiresAt      DateTime?
+  workloads      Workload[]
+  leads          Lead[]
+
+  @@index([createdAt])
+  @@index([expiresAt])
+}
+
+model Workload {
+  id                       String             @id @default(uuid())
+  analysisId               String
+  analysis                 Analysis           @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  name                     String
+  taskType                 TaskType
+  provider                 LlmProvider
+  modelName                String
+  monthlyRequests          Int
+  averageInputTokens       Int
+  averageOutputTokens      Int
+  cacheableInputPercentage Int                @default(0)
+  batchEligible            Boolean            @default(false)
+  qualityRequirement       QualityRequirement
+  latencyRequirement       LatencyRequirement
+  notes                    String             @default("")
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+
+  @@index([analysisId])
+  @@index([provider, taskType])
+}
+
+model Lead {
+  id         String    @id @default(uuid())
+  analysisId String?
+  analysis   Analysis? @relation(fields: [analysisId], references: [id], onDelete: SetNull)
+  email      String
+  company    String?
+  createdAt  DateTime  @default(now())
+
+  @@index([analysisId])
+  @@index([email])
+  @@index([createdAt])
+}
+
+model AiDailyUsage {
+  id            String   @id @default(uuid())
+  usageDateUtc  String   @unique
+  totalSpentUsd Decimal  @default(0) @db.Decimal(12, 6)
+  reservedUsd   Decimal  @default(0) @db.Decimal(12, 6)
+  requestCount  Int      @default(0)
+  inputTokens   Int      @default(0)
+  outputTokens  Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([usageDateUtc])
+}
