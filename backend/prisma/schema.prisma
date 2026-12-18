@@ -47,18 +47,35 @@ enum LatencyRequirement {
 }
 
 model Analysis {
-  id             String     @id @default(uuid())
-  publicId       String     @unique @default(cuid())
+  id             String         @id @default(uuid())
+  publicId       String         @unique @default(cuid())
+  ownerTokenHash String?
   inputSnapshot  Json
   resultSnapshot Json?
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
   expiresAt      DateTime?
   workloads      Workload[]
   leads          Lead[]
+  publicReports  PublicReport[]
 
   @@index([createdAt])
   @@index([expiresAt])
+}
+
+model PublicReport {
+  id                String    @id @default(uuid())
+  analysisId        String
+  analysis          Analysis  @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  tokenHash         String    @unique
+  sanitizedSnapshot Json
+  createdAt         DateTime  @default(now())
+  expiresAt         DateTime
+  revokedAt         DateTime?
+
+  @@index([analysisId])
+  @@index([expiresAt])
+  @@index([revokedAt])
 }
 
 model Workload {

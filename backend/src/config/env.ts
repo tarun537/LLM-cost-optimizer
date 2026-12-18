@@ -61,6 +61,11 @@ const rawEnvSchema = z
     EMAIL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
     EMAIL_PENDING_GRACE_MS: z.coerce.number().int().min(0).max(300000).default(30000),
     APP_URL: z.string().trim().url().default('http://localhost:5173'),
+    BACKEND_PUBLIC_URL: z.string().trim().url().default('http://localhost:4000'),
+    PUBLIC_REPORT_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+    PUBLIC_REPORT_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(60),
+    PUBLIC_REPORT_DEFAULT_EXPIRES_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+    PUBLIC_REPORT_MAX_EXPIRES_DAYS: z.coerce.number().int().min(1).max(365).default(90),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && !data.DATABASE_URL) {
@@ -99,6 +104,11 @@ export interface BackendEnv {
   EMAIL_MAX_ATTEMPTS: number;
   EMAIL_PENDING_GRACE_MS: number;
   APP_URL: string;
+  BACKEND_PUBLIC_URL: string;
+  PUBLIC_REPORT_RATE_LIMIT_WINDOW_MS: number;
+  PUBLIC_REPORT_RATE_LIMIT_MAX_REQUESTS: number;
+  PUBLIC_REPORT_DEFAULT_EXPIRES_DAYS: number;
+  PUBLIC_REPORT_MAX_EXPIRES_DAYS: number;
 }
 
 export function parseEnv(rawEnv: Record<string, string | undefined>): BackendEnv {

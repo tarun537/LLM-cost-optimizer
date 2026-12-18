@@ -8,6 +8,7 @@ import { ConditionalSavingsSection } from '@/components/dashboard/ConditionalSav
 import { DashboardChartsSection } from '@/components/dashboard/DashboardChartsSection';
 import { FinancialSummarySection } from '@/components/dashboard/FinancialSummarySection';
 import { LeadCaptureSection } from '@/components/dashboard/LeadCaptureSection';
+import { ShareReportSection } from '@/components/dashboard/ShareReportSection';
 import { WorkloadBreakdownSection } from '@/components/dashboard/WorkloadBreakdownSection';
 import { Button } from '@/components/ui/Button';
 import { useWorkloads } from '@/hooks/useWorkloads';
@@ -113,6 +114,10 @@ export function ResultsDashboardPage() {
             enteredWorkloads={workloads}
           />
           <AssumptionsSection analysis={analysisResult} />
+          <ShareReportSection
+            analysisId={analysisResult.analysisId}
+            ownerToken={analysisResult.ownerToken}
+          />
           <LeadCaptureSection />
         </div>
       )}

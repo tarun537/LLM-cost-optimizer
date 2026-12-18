@@ -117,6 +117,8 @@ export interface CostAnalysisSummary {
   suitabilityDisclaimer: string;
   calculationSequence: OptimizationLeverId[];
   doubleCountingGuards: string[];
+  analysisId?: string;
+  ownerToken?: string;
   totals: {
     workloadCount: number;
     baselineMonthlyCostUsd: number;

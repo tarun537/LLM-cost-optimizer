@@ -137,6 +137,15 @@ erDiagram
     datetime createdAt
     datetime updatedAt
   }
+  PublicReport {
+    uuid id PK
+    uuid analysisId FK
+    string tokenHash UK
+    json sanitizedSnapshot
+    datetime createdAt
+    datetime expiresAt
+    datetime revokedAt
+  }
 ```
 
 ## 6. Security Approach
@@ -145,6 +154,7 @@ erDiagram
 - **CORS**: Restricted to `env.CLIENT_ORIGIN` via `cors`.
 - **Payload Limits**: JSON body size capped at `1mb`.
 - **Lead Capture & Privacy**: `POST /api/leads` uses `TRUST_PROXY` (default `false`), per-IP rate limiting (`429 LEADS_RATE_LIMIT_EXCEEDED`), strict Zod validation rejecting HTML angle brackets and extra properties, HTML escaping in email templates, DB-level unique email constraint against duplicates, atomic PostgreSQL conditional `updateMany` retry claims (`EMAIL_RETRY_COOLDOWN_MS`, `EMAIL_MAX_ATTEMPTS`, `EMAIL_PENDING_GRACE_MS`) so concurrent duplicates cannot double-send or overwrite customer data, timeout-safe single attempt per claim, and no public `GET /api/leads` endpoint. Live email delivery uses server-side `Resend` credentials (`EMAIL_API_KEY`) only.
+- **Shareable Public Reports (Phase 8)**: `POST /api/cost-engine/analyze` issues a 32-byte `ownerToken` stored as SHA-256 `Analysis.ownerTokenHash` and verified via `crypto.timingSafeEqual`. `PublicReport` tokens use 32-byte CSPRNG URL-safe base64 strings stored only as SHA-256 `tokenHash` values. `mapAnalysisToPublicReportDto` strips all private workload names, notes, lead PII, and internal IDs, returning generic `Workload N` labels and preserving the Phase 5/6 separation between validated compatible savings and conditional savings. Public report JSON, crawler HTML (`GET /report/:token`), and dynamic `1200×630` PNG OG images (`@resvg/resvg-js`) enforce `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, and per-IP rate limiting (`429 PUBLIC_REPORT_RATE_LIMIT_EXCEEDED`).
 - **Secret Isolation**: Backend credentials (`DATABASE_URL`, future LLM API keys) remain exclusively in `backend/.env` and are never prefixed with `VITE_`.
 - **Input Validation**: `zod` validates environment variables at startup and will validate all request payloads in upcoming phases.
 - **Error Sanitization**: Stack traces and internal error details are suppressed in `production` mode.

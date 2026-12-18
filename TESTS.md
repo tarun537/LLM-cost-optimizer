@@ -5,13 +5,13 @@
 - **Minimum Required Tests:** At least **8 automated tests** covering core calculation logic, validation, API contracts, and frontend service/UI behavior.
 - **Policy:** Mark tests as `Pending` until actually implemented and verified.
 
-## Phase 7 Lead Capture & Transactional Email Tests (Implemented & Verified)
+## Phase 8 Shareable Public Reports & OG Image Tests (Implemented & Verified)
 
-| ID   | Suite               | Location                                                        | Description                                                                                                   | Status              |
-| ---- | ------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------- |
-| B-16 | Transactional Email | `backend/tests/email.test.ts`                                   | 4 tests: HTML escaping, plain-text/HTML summary, non-guarantee disclaimer, timeout non-retry, retryable test  | Passing (Phase 7.1) |
-| B-17 | Lead Capture API    | `backend/tests/leads.test.ts`                                   | 8 tests: validation, DB save + email failure, duplicates, atomic PG retry/cooldown/max/stale/5x concurrency   | Passing (Phase 7.1) |
-| F-10 | Lead Capture UI     | `frontend/src/components/dashboard/LeadCaptureSection.test.tsx` | 4 tests: Zod validation, unchecked consent default, loading/repeat-click prevention, sent/cooldown/429 states | Passing (Phase 7.1) |
+| ID   | Suite            | Location                                                        | Description                                                                                                            | Status            |
+| ---- | ---------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| B-18 | Public Reports   | `backend/tests/reports.test.ts`                                 | 7 tests: CSPRNG token/SHA-256 hash, `401`/`403` owner auth, revoke/replace, expiration, DTO/HTML/PNG sanitization, 429 | Passing (Phase 8) |
+| F-11 | Share Report UI  | `frontend/src/components/dashboard/ShareReportSection.test.tsx` | 2 tests: disabled without analysis session, explicit warning/checkbox, link creation, copy, revoke, replacement        | Passing (Phase 8) |
+| F-12 | Public Report UI | `frontend/src/pages/PublicReportPage.test.tsx`                  | 2 tests: loading state, sanitized DTO rendering with separated conditional savings & `noindex`/`no-referrer`, 404 UI   | Passing (Phase 8) |
 
 ## Phase 7 Lead Capture & Transactional Email Tests (Implemented & Verified)
 

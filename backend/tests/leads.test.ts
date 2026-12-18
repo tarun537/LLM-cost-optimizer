@@ -324,7 +324,7 @@ describe('Leads service & API', () => {
       // 3 & 4 & 10 & 11. Failed lead inside cooldown does not resend; after cooldown retries (fail -> success)
       const cooldownEmail = `${baseEmail}-cooldown@example.com`;
       emailsToClean.push(cooldownEmail);
-      const t0 = new Date('2026-12-18T10:00:00.000Z');
+      const t0 = new Date();
       const failSend = vi
         .fn()
         .mockResolvedValue({ ok: false, errorCode: 'RESEND_ERROR', retryable: false, attempts: 1 });

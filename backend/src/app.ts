@@ -5,6 +5,8 @@ import morgan from 'morgan';
 import { env } from './config/env';
 import { errorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFoundHandler';
+import { getPublicReportCrawlerHtmlController } from './modules/reports/reports.controller';
+import { publicReportRateLimiter } from './modules/reports/reports.routes';
 import apiRouter from './routes';
 
 /**
@@ -36,6 +38,7 @@ export function createApp() {
   app.use(express.json({ limit: env.JSON_BODY_LIMIT }));
   app.use(express.urlencoded({ extended: true, limit: env.JSON_BODY_LIMIT }));
 
+  app.get('/report/:token', publicReportRateLimiter, getPublicReportCrawlerHtmlController);
   app.use('/api', apiRouter);
 
   app.use(notFoundHandler);

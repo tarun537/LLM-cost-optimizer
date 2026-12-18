@@ -151,3 +151,20 @@
 - **Limitations:**
   - Live Resend API delivery was not executed (no production sender domain or Resend API key configured in test environment; Resend is mocked in automated tests and `EMAIL_PROVIDER=none` in `.env.example`)
   - Disposable email domain blocking was intentionally omitted rather than using a fragile homemade domain blacklist
+
+---
+
+## Phase 8 — Shareable Public Reports, Secure Public Links & Dynamic OG Images
+
+- **Date:** `2026-12-18`
+- **Status:** `[x] Completed`
+- **Planned Scope:**
+  - Add `PublicReport` Prisma model and `Analysis.ownerTokenHash`, implement capability-based share link creation/listing/revocation, strict public DTO sanitization, dynamic `1200×630` PNG OG image generation, social crawler HTML metadata, `/report/:token` public route, and `ShareReportSection` on the results dashboard
+- **Actual Work Completed:**
+  - Added `ownerTokenHash` on `Analysis` and `PublicReport` model (`tokenHash @unique`, `sanitizedSnapshot`, `expiresAt`, `revokedAt`, cascade delete) in `backend/prisma/schema.prisma`, applied migration `20261218101200_add_public_reports`, and regenerated Prisma Client
+  - Updated `POST /api/cost-engine/analyze` to persist `Analysis` + `Workload` rows when `DATABASE_URL` is configured and return an opaque 32-byte `ownerToken` once
+  - Implemented `backend/src/modules/reports/` (`reports.tokens.ts`, `reports.auth.ts`, `reports.sanitizer.ts`, `reports.ogImage.ts` using `@resvg/resvg-js`, `reports.validation.ts`, `reports.service.ts`, `reports.controller.ts`, `reports.routes.ts`) and wired `GET /report/:token` in `app.ts`
+  - Added `ShareReportSection.tsx` on `ResultsDashboardPage.tsx` and `/report/:token` (`PublicReportPage.tsx`) in `frontend/`
+  - Added `backend/tests/reports.test.ts` (7 tests), `ShareReportSection.test.tsx` (2 tests), and `PublicReportPage.test.tsx` (2 tests) — total 109 backend + 36 frontend = 145 passing tests
+- **Limitations:**
+  - External live scraping by LinkedIn/WhatsApp crawlers and an interactive browser E2E walkthrough were not executed; crawler HTML metadata and OG PNG generation were verified via automated Supertest integration tests and live `curl` checks against the running backend
