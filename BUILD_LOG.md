@@ -168,3 +168,24 @@
   - Added `backend/tests/reports.test.ts` (7 tests), `ShareReportSection.test.tsx` (2 tests), and `PublicReportPage.test.tsx` (2 tests) — total 109 backend + 36 frontend = 145 passing tests
 - **Limitations:**
   - External live scraping by LinkedIn/WhatsApp crawlers and an interactive browser E2E walkthrough were not executed; crawler HTML metadata and OG PNG generation were verified via automated Supertest integration tests and live `curl` checks against the running backend
+
+---
+
+## Phase 9 — Production Hardening, Security Audit, Testing, CI/CD & Deployment Readiness
+
+- **Date:** `2026-12-18`
+- **Status:** `[x] Completed`
+- **Planned Scope:**
+  - Perform full security audit across secrets, CORS, auth, rate limiting, LLM budget/validation, and public reports; add observability correlation IDs, frontend lazy loading & Vercel SPA config, PostgreSQL-backed GitHub Actions CI, and security regression tests
+- **Actual Work Completed:**
+  - Hardened `backend/src/app.ts` CORS allowlist callback so untrusted origins do not receive `Access-Control-Allow-Origin` headers (previously single-string `origin` emitted the header unconditionally)
+  - Hardened `backend/src/config/env.ts` & `backend/.env.example`: rejected wildcard `CLIENT_ORIGIN="*"`, required `EMAIL_API_KEY` + `EMAIL_FROM_ADDRESS` when `EMAIL_PROVIDER=resend` in production, enforced `PUBLIC_REPORT_DEFAULT_EXPIRES_DAYS <= PUBLIC_REPORT_MAX_EXPIRES_DAYS`, and added `COST_ENGINE_RATE_LIMIT_*`
+  - Added per-IP rate limiting to `POST /api/cost-engine/analyze` (`costEngine.routes.ts`) and report management endpoints (`reports.routes.ts`)
+  - Added `backend/src/middleware/requestId.ts` (`X-Request-Id` correlation header, Morgan `:request-id` token, and correlation IDs in unhandled error logs)
+  - Added route-level `React.lazy` + `Suspense` in `frontend/src/App.tsx` (reducing main entry chunk from `572.85 kB` to `440.76 kB` / `137.58 kB` gzip) and created `frontend/vercel.json` SPA rewrites
+  - Updated `.github/workflows/ci.yml` with `permissions: contents: read`, `postgres:16-alpine` service container, `prisma migrate deploy`, `prisma:validate`, `format:check`, `lint`, `typecheck`, backend + frontend tests, and production builds
+  - Added `backend/tests/security.test.ts` (7 tests) — total **116 backend + 36 frontend = 152 passing tests**
+- **Limitations:**
+  - Lighthouse CLI was not installed locally, so automated Lighthouse scores were not measured
+  - Live external deployment to Vercel/Render was not performed (deployment readiness verified via production builds, `vercel.json`, and local PostgreSQL/compiled-server checks)
+  - In-memory rate limiters remain process-local rather than distributed across multiple backend instances

@@ -5,6 +5,12 @@
 - **Minimum Required Tests:** At least **8 automated tests** covering core calculation logic, validation, API contracts, and frontend service/UI behavior.
 - **Policy:** Mark tests as `Pending` until actually implemented and verified.
 
+## Phase 9 Security, Observability & Hardening Tests (Implemented & Verified)
+
+| ID   | Suite                | Location                         | Description                                                                                                                                                                                    | Status            |
+| ---- | -------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| B-19 | Security & Hardening | `backend/tests/security.test.ts` | 7 tests: wildcard CORS env rejection, prod `EMAIL_*` validation, `X-Request-Id` correlation, prod `500` sanitization, CORS origin allowlist, `POST /api/cost-engine/analyze` 429 rate limiting | Passing (Phase 9) |
+
 ## Phase 8 Shareable Public Reports & OG Image Tests (Implemented & Verified)
 
 | ID   | Suite            | Location                                                        | Description                                                                                                            | Status            |

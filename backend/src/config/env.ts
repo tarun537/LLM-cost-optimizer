@@ -18,7 +18,14 @@ const rawEnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().max(65535).default(4000),
-    CLIENT_ORIGIN: z.string().trim().min(1).default('http://localhost:5173'),
+    CLIENT_ORIGIN: z
+      .string()
+      .trim()
+      .min(1)
+      .default('http://localhost:5173')
+      .refine((val) => !val.split(',').some((o) => o.trim() === '*'), {
+        message: 'CLIENT_ORIGIN cannot contain wildcard "*" when credentials are enabled',
+      }),
     JSON_BODY_LIMIT: z.string().trim().min(1).default('1mb'),
     DATABASE_URL: databaseUrlSchema.optional(),
     LLM_PROVIDER: z.string().trim().toLowerCase().min(1).default('gemini'),
@@ -66,6 +73,8 @@ const rawEnvSchema = z
     PUBLIC_REPORT_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(60),
     PUBLIC_REPORT_DEFAULT_EXPIRES_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     PUBLIC_REPORT_MAX_EXPIRES_DAYS: z.coerce.number().int().min(1).max(365).default(90),
+    COST_ENGINE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+    COST_ENGINE_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(30),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && !data.DATABASE_URL) {
@@ -73,6 +82,25 @@ const rawEnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ['DATABASE_URL'],
         message: 'DATABASE_URL is required in production mode',
+      });
+    }
+    if (
+      data.NODE_ENV === 'production' &&
+      data.EMAIL_PROVIDER === 'resend' &&
+      (!data.EMAIL_API_KEY || !data.EMAIL_FROM_ADDRESS)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['EMAIL_API_KEY'],
+        message:
+          'EMAIL_API_KEY and EMAIL_FROM_ADDRESS are required in production when EMAIL_PROVIDER=resend',
+      });
+    }
+    if (data.PUBLIC_REPORT_DEFAULT_EXPIRES_DAYS > data.PUBLIC_REPORT_MAX_EXPIRES_DAYS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['PUBLIC_REPORT_DEFAULT_EXPIRES_DAYS'],
+        message: 'PUBLIC_REPORT_DEFAULT_EXPIRES_DAYS cannot exceed PUBLIC_REPORT_MAX_EXPIRES_DAYS',
       });
     }
   });
@@ -109,6 +137,8 @@ export interface BackendEnv {
   PUBLIC_REPORT_RATE_LIMIT_MAX_REQUESTS: number;
   PUBLIC_REPORT_DEFAULT_EXPIRES_DAYS: number;
   PUBLIC_REPORT_MAX_EXPIRES_DAYS: number;
+  COST_ENGINE_RATE_LIMIT_WINDOW_MS: number;
+  COST_ENGINE_RATE_LIMIT_MAX_REQUESTS: number;
 }
 
 export function parseEnv(rawEnv: Record<string, string | undefined>): BackendEnv {
@@ -124,12 +154,15 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): BackendEnv
     throw new Error(`Invalid backend environment variables: ${JSON.stringify(details)}`);
   }
 
-  const clientOrigins = parsed.data.CLIENT_ORIGIN.split(',')
+  const resolvedOrigin = parsed.data.CLIENT_ORIGIN ?? 'http://localhost:5173';
+  const clientOrigins = resolvedOrigin
+    .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
 
   return {
     ...parsed.data,
+    CLIENT_ORIGIN: resolvedOrigin,
     clientOrigins: clientOrigins.length > 0 ? clientOrigins : ['http://localhost:5173'],
   };
 }

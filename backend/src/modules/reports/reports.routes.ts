@@ -27,6 +27,7 @@ const reportsRouter = Router();
 
 reportsRouter.post(
   '/',
+  publicReportRateLimiter,
   requireJsonContentType,
   validateRequest({ body: createPublicReportSchema }),
   createPublicReportController,
@@ -34,12 +35,14 @@ reportsRouter.post(
 
 reportsRouter.get(
   '/manage/:analysisId',
+  publicReportRateLimiter,
   validateRequest({ params: manageAnalysisParamsSchema }),
   listPublicReportsController,
 );
 
 reportsRouter.post(
   '/:reportId/revoke',
+  publicReportRateLimiter,
   validateRequest({ params: revokeReportParamsSchema }),
   revokePublicReportController,
 );

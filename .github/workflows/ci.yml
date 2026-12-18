@@ -6,10 +6,34 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   verify:
-    name: Lint, Typecheck, Test, and Build
+    name: Format, Lint, Typecheck, Prisma, Test, and Build
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: llm_optimizer_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d llm_optimizer_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:ci_test_password@localhost:5432/llm_optimizer_test
+      CLIENT_ORIGIN: http://localhost:5173
+      EMAIL_PROVIDER: none
 
     steps:
       - name: Checkout repository
@@ -27,14 +51,26 @@ jobs:
       - name: Generate Prisma client
         run: npm --workspace=backend run prisma:generate
 
+      - name: Validate Prisma schema
+        run: npm --workspace=backend run prisma:validate
+
+      - name: Apply Prisma migrations to test database
+        run: npm --workspace=backend run prisma:migrate:deploy
+
+      - name: Check formatting
+        run: npm run format:check
+
       - name: Run linter
         run: npm run lint
 
       - name: Run TypeScript typecheck
         run: npm run typecheck
 
-      - name: Run tests
-        run: npm run test
+      - name: Run backend tests
+        run: npm --workspace=backend run test
+
+      - name: Run frontend tests
+        run: npm --workspace=frontend run test
 
       - name: Build backend and frontend
         run: npm run build

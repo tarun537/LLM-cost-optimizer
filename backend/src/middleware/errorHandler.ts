@@ -99,8 +99,13 @@ export function errorHandler(
         ? err.message
         : 'Unknown error';
 
+  const requestId = typeof res.locals?.requestId === 'string' ? res.locals.requestId : 'unknown';
+
   if (env.NODE_ENV !== 'test') {
-    console.error('[Unhandled Error]', err instanceof Error ? err.message : 'Unknown error');
+    console.error(
+      `[Unhandled Error] requestId=${requestId}`,
+      err instanceof Error ? err.message : 'Unknown error',
+    );
   }
 
   res.status(500).json({

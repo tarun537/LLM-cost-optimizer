@@ -149,11 +149,12 @@ Prisma is configured in `backend/prisma/schema.prisma` with `Analysis`, `Workloa
    - `GET /api/health` — Returns `200 OK` when the Express API is running.
    - `GET /api/health/ready` — Returns `200 OK` when PostgreSQL is reachable via Prisma, or `503 Service Unavailable` when unavailable.
 
-## 9. Deployment
+## 9. Deployment & Production Readiness (Phase 9)
 
-- **Frontend**: Deploy `frontend/dist` to a static host (Vercel, Netlify, or Cloudflare Pages) with `VITE_API_BASE_URL` pointing to the deployed backend URL.
-- **Backend**: Build with `npm run build:backend` and run `npm --workspace=backend run start` on a Node.js host (Render, Railway, Fly.io, or Cloud Run) with production `DATABASE_URL` and `CLIENT_ORIGIN` configured.
-- _(Detailed deployment runbooks will be expanded in later phases.)_
+- **Frontend (Vercel):** Deploy `frontend/dist` (`npm run build:frontend`) with `VITE_API_BASE_URL` pointing to the deployed backend API URL. `frontend/vercel.json` configures SPA rewrites (`/(.*) -> /index.html`) so direct refreshes on `/workloads`, `/results`, and `/report/:token` resolve cleanly. Heavy routes (`ResultsDashboardPage`, `WorkloadsPage`, `WorkloadReviewPage`, `PublicReportPage`) are lazy-loaded via `React.lazy`.
+- **Backend (Render + PostgreSQL):** Build with `npm run build:backend`, apply migrations via `npm --workspace=backend run prisma:migrate:deploy`, and run `npm --workspace=backend run start`. Configure `NODE_ENV=production`, `DATABASE_URL`, `CLIENT_ORIGIN` (explicit HTTPS origin, wildcard `*` is rejected), `TRUST_PROXY` (set to `1` behind Render's reverse proxy), `APP_URL`, `BACKEND_PUBLIC_URL`, and backend-only `LLM_*` / `EMAIL_*` secrets.
+- **CI/CD (`.github/workflows/ci.yml`):** Runs on pushes and PRs to `main` with `contents: read` permissions, a `postgres:16-alpine` service container, `npm ci`, Prisma generate/validate/deploy, `format:check`, `lint`, `typecheck`, backend + frontend tests, and production builds.
+- **Operational Limitations:** In-memory per-IP rate limiters (`aiIntake`, `costEngine`, `leads`, `reports`) are process-local and not shared across multiple backend instances (multi-instance deployments require a shared store such as Redis or PostgreSQL). No external APM/error-tracking service is attached.
 
 ## 10. Architectural Decisions
 
