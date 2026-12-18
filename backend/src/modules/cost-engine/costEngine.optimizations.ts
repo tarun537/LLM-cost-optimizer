@@ -1,5 +1,9 @@
-import { findPricingModel } from '../pricing/pricing.service';
-import type { CommittedCapacitySpec, PricingModelEntry } from '../pricing/pricing.types';
+import { findPricingModel, resolveEffectiveRates } from '../pricing/pricing.service';
+import type {
+  CommittedCapacitySpec,
+  PricingModelEntry,
+  PricingWindowMode,
+} from '../pricing/pricing.types';
 import { AppError } from '../../utils/appError';
 import {
   calculateBaselineCost,
@@ -117,6 +121,7 @@ export function findAlternativeModels(
   currentModel: PricingModelEntry,
   baselineCostPico: bigint,
   registry: readonly PricingModelEntry[],
+  pricingWindow: PricingWindowMode = 'peak',
 ): Array<{
   model: PricingModelEntry;
   estimatedCostPico: bigint;
@@ -146,6 +151,7 @@ export function findAlternativeModels(
       averageInputTokens: workload.averageInputTokens,
       averageOutputTokens: workload.averageOutputTokens,
       model: candidate,
+      pricingWindow,
     });
 
     if (seg.totalCostPico >= baselineCostPico) {
@@ -154,6 +160,11 @@ export function findAlternativeModels(
 
     const savingsPico = baselineCostPico - seg.totalCostPico;
     const { suitability, tradeoffs } = assessQualitySuitability(currentModel, candidate);
+    const candidateRates = resolveEffectiveRates(
+      candidate,
+      workload.averageInputTokens,
+      pricingWindow,
+    );
 
     candidates.push({
       model: candidate,
@@ -162,8 +173,8 @@ export function findAlternativeModels(
         provider: candidate.provider,
         modelId: candidate.modelId,
         displayName: candidate.displayName,
-        inputUsdPerMillionTokens: candidate.inputUsdPerMillionTokens,
-        outputUsdPerMillionTokens: candidate.outputUsdPerMillionTokens,
+        inputUsdPerMillionTokens: candidateRates.inputUsdPerMillionTokens,
+        outputUsdPerMillionTokens: candidateRates.outputUsdPerMillionTokens,
         estimatedMonthlyCostUsd: picoToUsd(seg.totalCostPico),
         estimatedMonthlySavingsUsd: picoToUsd(savingsPico),
         savingsPercentage: calculateSavingsPercentage(baselineCostPico, savingsPico),
@@ -228,7 +239,11 @@ export function evaluateCommittedCapacityCostPico(params: {
   };
 }
 
-function sumSegmentsCostPico(segments: ActiveSegment[], workload: CostEngineWorkloadInput): bigint {
+function sumSegmentsCostPico(
+  segments: ActiveSegment[],
+  workload: CostEngineWorkloadInput,
+  pricingWindow: PricingWindowMode,
+): bigint {
   let total = 0n;
   for (const segment of segments) {
     const result = calculateModelSegmentCostPico({
@@ -239,6 +254,7 @@ function sumSegmentsCostPico(segments: ActiveSegment[], workload: CostEngineWork
       useCaching: segment.useCaching,
       cacheableInputPercentage: workload.cacheableInputPercentage,
       useBatch: segment.useBatch,
+      pricingWindow,
     });
     total += result.totalCostPico;
   }
@@ -258,7 +274,8 @@ export function runOptimizationPipeline(params: {
   alternatives: AlternativeModelRecommendation[];
 } {
   const { workload, currentModel, settings, registry } = params;
-  const baseline = calculateBaselineCost(workload, currentModel);
+  const pricingWindow: PricingWindowMode = settings.pricingWindow ?? 'peak';
+  const baseline = calculateBaselineCost(workload, currentModel, pricingWindow);
   const baselineCostPico = baseline.totalCostPico;
 
   if (workload.monthlyRequests === 0 || baselineCostPico === 0n) {
@@ -328,6 +345,7 @@ export function runOptimizationPipeline(params: {
     currentModel,
     baselineCostPico,
     registry,
+    pricingWindow,
   );
   const alternatives = alternativeCandidates.map((c) => c.recommendation);
 
@@ -400,7 +418,7 @@ export function runOptimizationPipeline(params: {
         useBatch: false,
       },
     ];
-    const nextCostPico = sumSegmentsCostPico(nextSegments, workload);
+    const nextCostPico = sumSegmentsCostPico(nextSegments, workload, pricingWindow);
     const savingsPico = currentCostPico > nextCostPico ? currentCostPico - nextCostPico : 0n;
 
     if (savingsPico > 0n) {
@@ -546,7 +564,7 @@ export function runOptimizationPipeline(params: {
           });
         }
 
-        const nextCostPico = sumSegmentsCostPico(nextSegments, workload);
+        const nextCostPico = sumSegmentsCostPico(nextSegments, workload, pricingWindow);
         const savingsPico = currentCostPico > nextCostPico ? currentCostPico - nextCostPico : 0n;
 
         if (savingsPico > 0n) {
@@ -629,7 +647,7 @@ export function runOptimizationPipeline(params: {
         seg.model.caching !== null && cacheablePerReq >= seg.model.caching.minimumCacheableTokens,
     }));
 
-    const nextCostPico = sumSegmentsCostPico(nextSegments, workload);
+    const nextCostPico = sumSegmentsCostPico(nextSegments, workload, pricingWindow);
     const savingsPico = currentCostPico > nextCostPico ? currentCostPico - nextCostPico : 0n;
 
     if (savingsPico > 0n) {
@@ -700,6 +718,7 @@ export function runOptimizationPipeline(params: {
         useCaching: seg.useCaching,
         cacheableInputPercentage: workload.cacheableInputPercentage,
         useBatch: false,
+        pricingWindow,
       }).totalCostPico;
 
       const batchSegCost = calculateModelSegmentCostPico({
@@ -708,6 +727,7 @@ export function runOptimizationPipeline(params: {
         averageOutputTokens: workload.averageOutputTokens,
         model: seg.model,
         useBatch: true,
+        pricingWindow,
       }).totalCostPico;
 
       if (batchSegCost < currentSegCost) {
@@ -720,7 +740,7 @@ export function runOptimizationPipeline(params: {
       return seg;
     });
 
-    const nextCostPico = sumSegmentsCostPico(nextSegments, workload);
+    const nextCostPico = sumSegmentsCostPico(nextSegments, workload, pricingWindow);
     const savingsPico = currentCostPico > nextCostPico ? currentCostPico - nextCostPico : 0n;
 
     if (savingsPico > 0n) {

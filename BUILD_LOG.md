@@ -91,6 +91,12 @@
   - Implemented `BigInt` pico-dollar arithmetic (`costEngine.calculator.ts`) and sequential non-double-counting lever pipeline (`costEngine.optimizations.ts`, `costEngine.service.ts`, `costEngine.routes.ts`)
   - Wired `Run Cost Analysis` in `WorkloadReviewPage.tsx` via `costEngineService.ts`
   - Verified 81 backend tests and 19 frontend tests, Prettier, ESLint, TypeScript checks, and production builds
+  - **Phase 5 Pricing Audit Corrections (`2026-12-18`):**
+    - Corrected `claude-sonnet-5-5` cached-read pricing from `$0.20/1M` to verified `$0.10/1M` (`0.05x`)
+    - Added explicit `timeOfDayPricing` + `pricingWindow` (`peak` default vs `off_peak`) support for `deepseek-flash` (`$0.30/$1.20/$0.006` Peak vs `$0.15/$0.60/$0.003` Off-Peak UTC; noted `$1.32/1M` belongs to `deepseek-v4-pro` Peak input cache-miss)
+    - Marked legacy OpenAI models (`gpt-4o`, `gpt-4o-mini`, `gpt-4.1`, `gpt-4.1-mini`) `deprecated` (`2027-01-14` scheduled shutdown) so they stay usable for baseline calculation while excluded from active alternative recommendations
+    - Updated Mistral entries to canonical `mistral-large-4` and `mistral-small-2603` IDs alongside `-latest` aliases
+    - Audited and added derived regression tests for the two-workload `$1,445 -> $71.50` (`95.05%`) example; total suite now 89 backend tests + 19 frontend tests (108 passing)
 - **Decisions & Tradeoffs:**
   - Used `BigInt` pico-dollars (`1 USD = 10^12 pico-USD`) to avoid floating-point rounding drift across token prices like `$0.006/1M` and `$0.075/1M`
   - Marked committed capacity `unavailable` on public pay-as-you-go registry entries lacking uniform monthly commitment terms rather than inventing arbitrary commitment discounts

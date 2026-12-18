@@ -7,6 +7,24 @@ import type {
 
 export type ModelCapabilityTier = 'frontier' | 'balanced' | 'fast';
 export type ModelAvailabilityStatus = 'active' | 'deprecated';
+export type PricingWindowMode = 'peak' | 'off_peak';
+
+export interface TimeOfDayPricingSpec {
+  timezone: 'UTC';
+  peakScheduleDescription: string;
+  offPeakScheduleDescription: string;
+  defaultWindow: PricingWindowMode;
+  peak: {
+    inputUsdPerMillionTokens: number;
+    outputUsdPerMillionTokens: number;
+    cachedInputUsdPerMillionTokens?: number;
+  };
+  offPeak: {
+    inputUsdPerMillionTokens: number;
+    outputUsdPerMillionTokens: number;
+    cachedInputUsdPerMillionTokens?: number;
+  };
+}
 
 export interface CachingPricingSpec {
   cachedInputUsdPerMillionTokens: number;
@@ -48,11 +66,14 @@ export interface CommittedCapacitySpec {
 export interface PricingModelEntry {
   provider: LlmProvider;
   modelId: string;
+  aliases?: string[];
   displayName: string;
   tier: ModelCapabilityTier;
   status: ModelAvailabilityStatus;
+  deprecationNotice?: string;
   inputUsdPerMillionTokens: number;
   outputUsdPerMillionTokens: number;
+  timeOfDayPricing?: TimeOfDayPricingSpec;
   caching: CachingPricingSpec | null;
   batch: BatchPricingSpec | null;
   longContextTier?: LongContextTierSpec;

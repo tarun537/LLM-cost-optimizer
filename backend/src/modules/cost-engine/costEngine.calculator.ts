@@ -1,5 +1,5 @@
 import { resolveEffectiveRates } from '../pricing/pricing.service';
-import type { PricingModelEntry } from '../pricing/pricing.types';
+import type { PricingModelEntry, PricingWindowMode } from '../pricing/pricing.types';
 import type { CostEngineWorkloadInput } from './costEngine.types';
 
 const MICRO_USD_SCALE = 1_000_000;
@@ -52,10 +52,11 @@ export interface BaselineCostBreakdown {
 export function calculateBaselineCost(
   workload: CostEngineWorkloadInput,
   model: PricingModelEntry,
+  pricingWindow: PricingWindowMode = 'peak',
 ): BaselineCostBreakdown {
   const monthlyInputTokens = workload.monthlyRequests * workload.averageInputTokens;
   const monthlyOutputTokens = workload.monthlyRequests * workload.averageOutputTokens;
-  const rates = resolveEffectiveRates(model, workload.averageInputTokens);
+  const rates = resolveEffectiveRates(model, workload.averageInputTokens, pricingWindow);
 
   const inputCostPico = tokenCostPicoUsd(monthlyInputTokens, rates.inputUsdPerMillionTokens);
   const outputCostPico = tokenCostPicoUsd(monthlyOutputTokens, rates.outputUsdPerMillionTokens);
@@ -80,6 +81,7 @@ export function calculateModelSegmentCostPico(params: {
   useCaching?: boolean;
   cacheableInputPercentage?: number;
   useBatch?: boolean;
+  pricingWindow?: PricingWindowMode;
 }): {
   totalCostPico: bigint;
   cachedTokens: number;
@@ -109,7 +111,11 @@ export function calculateModelSegmentCostPico(params: {
     };
   }
 
-  const rates = resolveEffectiveRates(params.model, params.averageInputTokens);
+  const rates = resolveEffectiveRates(
+    params.model,
+    params.averageInputTokens,
+    params.pricingWindow ?? 'peak',
+  );
   const cachePct = params.useCaching ? (params.cacheableInputPercentage ?? 0) : 0;
   const avgCacheablePerReq = Math.floor((params.averageInputTokens * cachePct) / 100);
 

@@ -7,12 +7,12 @@
 
 ## Phase 5 Pricing & Cost Engine Tests (Implemented & Verified)
 
-| ID   | Suite            | Location                                         | Description                                                                      | Status            |
-| ---- | ---------------- | ------------------------------------------------ | -------------------------------------------------------------------------------- | ----------------- |
-| B-13 | Pricing Registry | `backend/tests/pricing.test.ts`                  | Unified Phase 4/5 pricing parity, unsupported/self-hosted models, `GET /pricing` | Passing (Phase 5) |
-| B-14 | Cost Engine      | `backend/tests/costEngine.test.ts`               | 18 deterministic tests covering baseline, all 5 levers, and no double-counting   | Passing (Phase 5) |
-| B-15 | Cost Engine API  | `backend/tests/costEngine.api.test.ts`           | Multi-workload `/analyze`, strict schema rejecting client pricing, `422`, `415`  | Passing (Phase 5) |
-| F-07 | Review Cost UI   | `frontend/src/pages/WorkloadReviewPage.test.tsx` | Run Cost Analysis integration, structured summary, unsupported pricing errors    | Passing (Phase 5) |
+| ID   | Suite            | Location                                         | Description                                                                                             | Status            |
+| ---- | ---------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ----------------- |
+| B-13 | Pricing Registry | `backend/tests/pricing.test.ts`                  | 7 tests: Phase 4/5 parity, Anthropic `$0.10` cache, DeepSeek Peak/Off-Peak, OpenAI EOL, Mistral aliases | Passing (Phase 5) |
+| B-14 | Cost Engine      | `backend/tests/costEngine.test.ts`               | 22 deterministic tests covering baseline, all 5 levers, Peak/Off-Peak, EOL exclusion, `$1,445->$71.50`  | Passing (Phase 5) |
+| B-15 | Cost Engine API  | `backend/tests/costEngine.api.test.ts`           | Multi-workload `/analyze`, strict schema rejecting client pricing, `422`, `415`                         | Passing (Phase 5) |
+| F-07 | Review Cost UI   | `frontend/src/pages/WorkloadReviewPage.test.tsx` | Run Cost Analysis integration, structured summary, unsupported pricing errors                           | Passing (Phase 5) |
 
 ## Phase 4 AI Intake & Budget Cap Tests (Implemented & Verified)
 

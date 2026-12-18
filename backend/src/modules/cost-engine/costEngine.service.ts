@@ -25,6 +25,7 @@ const DEFAULT_OPTIMIZATION_SETTINGS: OptimizationSettingsInput = {
   enableBatchProcessing: true,
   enableModelRouting: true,
   enableCommittedCapacity: true,
+  pricingWindow: 'peak',
 };
 
 export function analyzeWorkloadsCost(params: {
@@ -34,6 +35,7 @@ export function analyzeWorkloadsCost(params: {
 }): CostAnalysisSummary {
   const registry = params.registry ?? PRICING_REGISTRY;
   const settings = params.optimizationSettings ?? DEFAULT_OPTIMIZATION_SETTINGS;
+  const pricingWindow = settings.pricingWindow ?? 'peak';
 
   let totalBaselinePico = 0n;
   let totalOptimizedPico = 0n;
@@ -55,8 +57,12 @@ export function analyzeWorkloadsCost(params: {
     }
 
     const currentModel = lookup.model;
-    const baseline = calculateBaselineCost(workload, currentModel);
-    const effectiveRates = resolveEffectiveRates(currentModel, workload.averageInputTokens);
+    const baseline = calculateBaselineCost(workload, currentModel, pricingWindow);
+    const effectiveRates = resolveEffectiveRates(
+      currentModel,
+      workload.averageInputTokens,
+      pricingWindow,
+    );
     const pipeline = runOptimizationPipeline({
       workload,
       currentModel,

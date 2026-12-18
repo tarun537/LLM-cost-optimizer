@@ -14,12 +14,12 @@
 
 ## Provider Classifications (`backend/src/modules/pricing/pricing.registry.ts`)
 
-### 1. OpenAI (`https://openai.com/api/pricing/`, checked `2026-12-18`)
+### 1. OpenAI (`https://openai.com/api/pricing/`, `https://platform.openai.com/docs/deprecations`, checked `2026-12-18`)
 
-- `gpt-4o` — `frontier` (`128k` context, `16,384` max output) | Quality: `basic..critical` | Latency: `flexible`, `under_5s`, `under_2s`
-- `gpt-4.1` — `frontier` (`1M` context, `32,768` max output) | Quality: `basic..critical` | Latency: `flexible`, `under_5s`, `under_2s`
-- `gpt-4.1-mini` — `balanced` (`1M` context, `32,768` max output) | Quality: `basic..high` | Latency: `flexible`, `under_5s`, `under_2s`
-- `gpt-4o-mini` — `fast` (`128k` context, `16,384` max output) | Quality: `basic..high` | Latency: `flexible..under_500ms`
+- `gpt-4o` (`deprecated` — shutdown `2027-01-14`) — `frontier` (`128k` context, `16,384` max output) | Baseline lookup only; excluded from active recommendations
+- `gpt-4.1` (`deprecated` — shutdown `2027-01-14`) — `frontier` (`1M` context, `32,768` max output) | Baseline lookup only; excluded from active recommendations
+- `gpt-4.1-mini` (`deprecated` — shutdown `2027-01-14`) — `balanced` (`1M` context, `32,768` max output) | Baseline lookup only; excluded from active recommendations
+- `gpt-4o-mini` (`deprecated` — shutdown `2027-01-14`) — `fast` (`128k` context, `16,384` max output) | Baseline lookup only; excluded from active recommendations
 
 ### 2. Anthropic (`https://www.anthropic.com/pricing`, checked `2026-12-18`)
 
@@ -35,8 +35,8 @@
 
 ### 4. Mistral (`https://docs.mistral.ai`, checked `2026-12-18`)
 
-- `mistral-large-latest` — `frontier` (`1M` context) | Quality: `basic..critical` | Latency: `flexible`, `under_5s`, `under_2s`
-- `mistral-small-latest` — `fast` (`256k` context) | Quality: `basic..medium` | Latency: `flexible..under_500ms`
+- `mistral-large-4` (alias `mistral-large-latest`) — `frontier` (`1M` context) | Quality: `basic..critical` | Latency: `flexible`, `under_5s`, `under_2s`
+- `mistral-small-2603` (aliases `mistral-small-4-0-26-03`, `mistral-small-latest`) — `fast` (`256k` context) | Quality: `basic..medium` | Latency: `flexible..under_500ms`
 
 ### 5. DeepSeek (`https://api-docs.deepseek.com`, checked `2026-12-18`)
 

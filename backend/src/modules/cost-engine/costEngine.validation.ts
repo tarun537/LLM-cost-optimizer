@@ -49,6 +49,7 @@ export const optimizationSettingsSchema = z
     enableBatchProcessing: z.boolean().default(true),
     enableModelRouting: z.boolean().default(true),
     enableCommittedCapacity: z.boolean().default(true),
+    pricingWindow: z.enum(['peak', 'off_peak']).default('peak'),
     routingRule: z
       .object({
         enabled: z.boolean(),
@@ -71,6 +72,7 @@ export const optimizationSettingsSchema = z
     enableBatchProcessing: true,
     enableModelRouting: true,
     enableCommittedCapacity: true,
+    pricingWindow: 'peak',
   });
 
 export const analyzeCostRequestSchema = z

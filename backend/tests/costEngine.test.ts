@@ -130,7 +130,7 @@ describe('Deterministic cost engine — model downgrade', () => {
       expect(entry.contextWindow!).toBeGreaterThanOrEqual(302_000);
     }
     expect(alts.some((a) => a.model.modelId === 'gpt-4o-mini')).toBe(false);
-    expect(alts.some((a) => a.model.modelId === 'mistral-small-latest')).toBe(false);
+    expect(alts.some((a) => a.model.modelId === 'mistral-small-2603')).toBe(false);
   });
 });
 
@@ -249,7 +249,7 @@ describe('Deterministic cost engine — model routing', () => {
         routingRule: {
           enabled: true,
           lightweightTrafficPercentage: 70,
-          targetModel: { provider: 'openai', modelId: 'gpt-4o-mini' },
+          targetModel: { provider: 'anthropic', modelId: 'claude-haiku-5-5' },
         },
       },
     });
@@ -279,7 +279,7 @@ describe('Deterministic cost engine — model routing', () => {
         routingRule: {
           enabled: true,
           lightweightTrafficPercentage: 60,
-          targetModel: { provider: 'openai', modelId: 'gpt-4o-mini' }, // does not support critical
+          targetModel: { provider: 'anthropic', modelId: 'claude-haiku-5-5' }, // does not support critical
         },
       },
     });
@@ -466,5 +466,242 @@ describe('Deterministic cost engine — combined optimizations & invariants', ()
       4,
     );
     expect(run1.totals.annualSavingsUsd).toBeCloseTo(run1.totals.monthlySavingsUsd * 12, 3);
+  });
+
+  it('excludes deprecated OpenAI models from recommendations & routing while preserving baseline cost support', () => {
+    const gpt41Mini = findPricingModel('openai', 'gpt-4.1-mini').model!;
+    const gpt4oMini = findPricingModel('openai', 'gpt-4o-mini').model!;
+    expect(gpt41Mini.status).toBe('deprecated');
+    expect(gpt4oMini.status).toBe('deprecated');
+
+    const result = analyzeWorkloadsCost({
+      workloads: [{ ...BASE_WORKLOAD, modelName: 'gpt-4.1' }],
+      optimizationSettings: {
+        enableModelDowngrade: true,
+        enablePromptCaching: false,
+        enableBatchProcessing: false,
+        enableModelRouting: true,
+        enableCommittedCapacity: false,
+        routingRule: {
+          enabled: true,
+          lightweightTrafficPercentage: 50,
+          targetModel: { provider: 'openai', modelId: 'gpt-4o-mini' },
+        },
+      },
+    });
+
+    const wl = result.workloads[0];
+    expect(wl.baselineMonthlyCostUsd).toBeGreaterThan(0);
+    expect(wl.alternatives.some((alt) => alt.provider === 'openai')).toBe(false);
+    expect(wl.appliedLevers).not.toContain('model_routing');
+    expect(wl.skippedLevers.find((s) => s.lever === 'model_routing')?.reason).toMatch(
+      /quality, latency, or context/i,
+    );
+  });
+
+  it('applies corrected Anthropic Claude Sonnet 5.5 cached-read pricing ($0.10/1M)', () => {
+    const sonnet = findPricingModel('anthropic', 'claude-sonnet-5-5').model!;
+    const workload: CostEngineWorkloadInput = {
+      id: 'sonnet-cache',
+      name: 'Code Review Pipeline',
+      taskType: 'code_generation',
+      provider: 'anthropic',
+      modelName: 'claude-sonnet-5-5',
+      monthlyRequests: 100_000,
+      averageInputTokens: 4000,
+      averageOutputTokens: 400,
+      cacheableInputPercentage: 50,
+      batchEligible: false,
+      qualityRequirement: 'critical',
+      latencyRequirement: 'under_2s',
+    };
+
+    const result = analyzeWorkloadsCost({
+      workloads: [workload],
+      optimizationSettings: {
+        enableModelDowngrade: false,
+        enablePromptCaching: true,
+        enableBatchProcessing: false,
+        enableModelRouting: false,
+        enableCommittedCapacity: false,
+      },
+    });
+
+    const wl = result.workloads[0];
+    const monthlyInputTokens = workload.monthlyRequests * workload.averageInputTokens;
+    const monthlyOutputTokens = workload.monthlyRequests * workload.averageOutputTokens;
+    const cachedTokens = monthlyInputTokens * (workload.cacheableInputPercentage / 100);
+    const uncachedInputTokens = monthlyInputTokens - cachedTokens;
+
+    const expectedBaseline =
+      (monthlyInputTokens / 1_000_000) * sonnet.inputUsdPerMillionTokens +
+      (monthlyOutputTokens / 1_000_000) * sonnet.outputUsdPerMillionTokens;
+    const expectedOptimized =
+      (cachedTokens / 1_000_000) * sonnet.caching!.cachedInputUsdPerMillionTokens +
+      (uncachedInputTokens / 1_000_000) * sonnet.inputUsdPerMillionTokens +
+      (monthlyOutputTokens / 1_000_000) * sonnet.outputUsdPerMillionTokens;
+
+    expect(sonnet.caching!.cachedInputUsdPerMillionTokens).toBe(0.1);
+    expect(wl.baselineMonthlyCostUsd).toBe(expectedBaseline);
+    expect(wl.optimizedMonthlyCostUsd).toBe(expectedOptimized);
+    expect(wl.monthlySavingsUsd).toBe(expectedBaseline - expectedOptimized);
+  });
+
+  it('uses conservative DeepSeek Peak rates by default and accurately applies Off-Peak UTC rates', () => {
+    const deepseek = findPricingModel('deepseek', 'deepseek-flash').model!;
+    const workload: CostEngineWorkloadInput = {
+      id: 'ds-1',
+      name: 'High-Volume Classifier',
+      taskType: 'classification',
+      provider: 'deepseek',
+      modelName: 'deepseek-flash',
+      monthlyRequests: 100_000,
+      averageInputTokens: 1000,
+      averageOutputTokens: 200,
+      cacheableInputPercentage: 50,
+      batchEligible: false,
+      qualityRequirement: 'medium',
+      latencyRequirement: 'under_2s',
+    };
+
+    const peakAnalysis = analyzeWorkloadsCost({
+      workloads: [workload],
+      optimizationSettings: {
+        enableModelDowngrade: false,
+        enablePromptCaching: true,
+        enableBatchProcessing: false,
+        enableModelRouting: false,
+        enableCommittedCapacity: false,
+        pricingWindow: 'peak',
+      },
+    });
+    const offPeakAnalysis = analyzeWorkloadsCost({
+      workloads: [workload],
+      optimizationSettings: {
+        enableModelDowngrade: false,
+        enablePromptCaching: true,
+        enableBatchProcessing: false,
+        enableModelRouting: false,
+        enableCommittedCapacity: false,
+        pricingWindow: 'off_peak',
+      },
+    });
+
+    const peakRates = deepseek.timeOfDayPricing!.peak;
+    const offPeakRates = deepseek.timeOfDayPricing!.offPeak;
+    const expectedPeakBaseline =
+      100 * peakRates.inputUsdPerMillionTokens + 20 * peakRates.outputUsdPerMillionTokens;
+    const expectedOffPeakBaseline =
+      100 * offPeakRates.inputUsdPerMillionTokens + 20 * offPeakRates.outputUsdPerMillionTokens;
+
+    expect(peakAnalysis.workloads[0].baselineMonthlyCostUsd).toBe(expectedPeakBaseline);
+    expect(offPeakAnalysis.workloads[0].baselineMonthlyCostUsd).toBe(expectedOffPeakBaseline);
+    expect(offPeakAnalysis.workloads[0].optimizedMonthlyCostUsd).toBeCloseTo(
+      peakAnalysis.workloads[0].optimizedMonthlyCostUsd / 2,
+      4,
+    );
+  });
+
+  it('audits and mathematically reproduces the reported two-workload $1,445 -> $71.50 (95.05%) result from registry pricing', () => {
+    const workloads: CostEngineWorkloadInput[] = [
+      {
+        id: 'audit-support',
+        name: 'Support',
+        taskType: 'customer_support',
+        provider: 'openai',
+        modelName: 'gpt-4o',
+        monthlyRequests: 200_000,
+        averageInputTokens: 1500,
+        averageOutputTokens: 300,
+        cacheableInputPercentage: 40,
+        batchEligible: false,
+        qualityRequirement: 'high',
+        latencyRequirement: 'under_2s',
+      },
+      {
+        id: 'audit-nightly',
+        name: 'Nightly Summarizer',
+        taskType: 'summarization',
+        provider: 'google',
+        modelName: 'gemini-3.5-flash-lite',
+        monthlyRequests: 50_000,
+        averageInputTokens: 3000,
+        averageOutputTokens: 400,
+        cacheableInputPercentage: 50,
+        batchEligible: true,
+        qualityRequirement: 'medium',
+        latencyRequirement: 'flexible',
+      },
+    ];
+
+    const gpt4o = findPricingModel('openai', 'gpt-4o').model!;
+    const haiku55 = findPricingModel('anthropic', 'claude-haiku-5-5').model!;
+    const gemini35Lite = findPricingModel('google', 'gemini-3.5-flash-lite').model!;
+    const gemini25Lite = findPricingModel('google', 'gemini-2.5-flash-lite').model!;
+
+    // Derive Workload 1 (Support) step-by-step from verified rates
+    const wl1Base =
+      ((200_000 * 1500) / 1_000_000) * gpt4o.inputUsdPerMillionTokens +
+      ((200_000 * 300) / 1_000_000) * gpt4o.outputUsdPerMillionTokens;
+    const wl1Downgraded =
+      ((200_000 * 1500) / 1_000_000) * haiku55.inputUsdPerMillionTokens +
+      ((200_000 * 300) / 1_000_000) * haiku55.outputUsdPerMillionTokens;
+
+    // Derive Workload 2 (Nightly Summarizer) step-by-step from verified rates
+    const wl2Base =
+      ((50_000 * 3000) / 1_000_000) * gemini35Lite.inputUsdPerMillionTokens +
+      ((50_000 * 400) / 1_000_000) * gemini35Lite.outputUsdPerMillionTokens;
+    const wl2Downgraded =
+      ((50_000 * 3000) / 1_000_000) * gemini25Lite.inputUsdPerMillionTokens +
+      ((50_000 * 400) / 1_000_000) * gemini25Lite.outputUsdPerMillionTokens;
+    const wl2Cached =
+      ((50_000 * 1500) / 1_000_000) * gemini25Lite.caching!.cachedInputUsdPerMillionTokens +
+      ((50_000 * 1500) / 1_000_000) * gemini25Lite.inputUsdPerMillionTokens +
+      ((50_000 * 400) / 1_000_000) * gemini25Lite.outputUsdPerMillionTokens;
+    const wl2Batched =
+      ((50_000 * 3000) / 1_000_000) * gemini25Lite.batch!.inputUsdPerMillionTokens +
+      ((50_000 * 400) / 1_000_000) * gemini25Lite.batch!.outputUsdPerMillionTokens;
+
+    const expectedTotalBase = wl1Base + wl2Base;
+    const expectedTotalOpt = wl1Downgraded + wl2Batched;
+    const expectedMonthlySavings = expectedTotalBase - expectedTotalOpt;
+    const expectedSavingsPct = Number(
+      ((expectedMonthlySavings / expectedTotalBase) * 100).toFixed(2),
+    );
+
+    const analysis = analyzeWorkloadsCost({ workloads });
+    const [supportRes, nightlyRes] = analysis.workloads;
+
+    // Workload 1: 40% of 1500 = 600 tokens < 1024 minimumCacheableTokens -> caching skipped; batch ineligible
+    expect(supportRes.baselineMonthlyCostUsd).toBe(wl1Base);
+    expect(supportRes.optimizedMonthlyCostUsd).toBe(wl1Downgraded);
+    expect(supportRes.appliedLevers).toEqual(['model_downgrade']);
+    expect(supportRes.skippedLevers.find((s) => s.lever === 'prompt_caching')?.reason).toMatch(
+      /minimum cacheable token threshold/i,
+    );
+
+    // Workload 2: batch supersedes caching cleanly (no double counting)
+    expect(nightlyRes.baselineMonthlyCostUsd).toBe(wl2Base);
+    expect(nightlyRes.optimizedMonthlyCostUsd).toBe(wl2Batched);
+    expect(nightlyRes.appliedLevers).toEqual([
+      'model_downgrade',
+      'prompt_caching',
+      'batch_processing',
+    ]);
+    const cachingStep = nightlyRes.optimizationSteps.find((s) => s.lever === 'prompt_caching')!;
+    const batchStep = nightlyRes.optimizationSteps.find((s) => s.lever === 'batch_processing')!;
+    expect(cachingStep.costAfterUsd).toBe(wl2Cached);
+    expect(batchStep.costBeforeUsd).toBe(wl2Cached);
+    expect(batchStep.costAfterUsd).toBe(wl2Batched);
+    expect(cachingStep.incrementalSavingsUsd + batchStep.incrementalSavingsUsd).toBe(
+      wl2Downgraded - wl2Batched,
+    );
+
+    // Aggregate verification matching reported audit example
+    expect(analysis.totals.baselineMonthlyCostUsd).toBe(expectedTotalBase);
+    expect(analysis.totals.optimizedMonthlyCostUsd).toBe(expectedTotalOpt);
+    expect(analysis.totals.monthlySavingsUsd).toBe(expectedMonthlySavings);
+    expect(analysis.totals.annualSavingsUsd).toBe(expectedMonthlySavings * 12);
+    expect(analysis.totals.savingsPercentage).toBe(expectedSavingsPct);
   });
 });

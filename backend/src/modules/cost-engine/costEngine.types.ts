@@ -1,3 +1,4 @@
+import type { PricingWindowMode } from '../pricing/pricing.types';
 import type {
   LatencyRequirement,
   LlmProvider,
@@ -45,6 +46,7 @@ export interface OptimizationSettingsInput {
   enableBatchProcessing: boolean;
   enableModelRouting: boolean;
   enableCommittedCapacity: boolean;
+  pricingWindow?: PricingWindowMode;
   routingRule?: RoutingRuleInput;
 }
 

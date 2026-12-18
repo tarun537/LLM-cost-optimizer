@@ -150,9 +150,12 @@ export const PRICING_REGISTRY: readonly PricingModelEntry[] = [
   {
     provider: 'openai',
     modelId: 'gpt-4o',
+    aliases: ['gpt-4o-2024-08-06'],
     displayName: 'GPT-4o',
     tier: 'frontier',
-    status: 'active',
+    status: 'deprecated',
+    deprecationNotice:
+      'Deprecation notice issued 2026-10-14; scheduled API shutdown 2027-01-14 (per platform.openai.com/docs/deprecations). Retained for baseline cost calculations only and excluded from active recommendations.',
     inputUsdPerMillionTokens: 2.5,
     outputUsdPerMillionTokens: 10.0,
     caching: {
@@ -186,9 +189,12 @@ export const PRICING_REGISTRY: readonly PricingModelEntry[] = [
   {
     provider: 'openai',
     modelId: 'gpt-4o-mini',
+    aliases: ['gpt-4o-mini-2024-07-18'],
     displayName: 'GPT-4o mini',
     tier: 'fast',
-    status: 'active',
+    status: 'deprecated',
+    deprecationNotice:
+      'Deprecation notice issued 2026-10-14; scheduled API shutdown 2027-01-14 (per platform.openai.com/docs/deprecations). Retained for baseline cost calculations only and excluded from active recommendations.',
     inputUsdPerMillionTokens: 0.15,
     outputUsdPerMillionTokens: 0.6,
     caching: {
@@ -222,9 +228,12 @@ export const PRICING_REGISTRY: readonly PricingModelEntry[] = [
   {
     provider: 'openai',
     modelId: 'gpt-4.1',
+    aliases: ['gpt-4.1-2025-04-14'],
     displayName: 'GPT-4.1',
     tier: 'frontier',
-    status: 'active',
+    status: 'deprecated',
+    deprecationNotice:
+      'Deprecation notice issued 2026-10-14; scheduled API shutdown 2027-01-14 (per platform.openai.com/docs/deprecations). Retained for baseline cost calculations only and excluded from active recommendations.',
     inputUsdPerMillionTokens: 2.0,
     outputUsdPerMillionTokens: 8.0,
     caching: {
@@ -251,9 +260,12 @@ export const PRICING_REGISTRY: readonly PricingModelEntry[] = [
   {
     provider: 'openai',
     modelId: 'gpt-4.1-mini',
+    aliases: ['gpt-4.1-mini-2025-04-14'],
     displayName: 'GPT-4.1 mini',
     tier: 'balanced',
-    status: 'active',
+    status: 'deprecated',
+    deprecationNotice:
+      'Deprecation notice issued 2026-10-14; scheduled API shutdown 2027-01-14 (per platform.openai.com/docs/deprecations). Retained for baseline cost calculations only and excluded from active recommendations.',
     inputUsdPerMillionTokens: 0.4,
     outputUsdPerMillionTokens: 1.6,
     caching: {
@@ -296,10 +308,10 @@ export const PRICING_REGISTRY: readonly PricingModelEntry[] = [
     inputUsdPerMillionTokens: 2.0,
     outputUsdPerMillionTokens: 10.0,
     caching: {
-      cachedInputUsdPerMillionTokens: 0.2,
+      cachedInputUsdPerMillionTokens: 0.1,
       minimumCacheableTokens: 1024,
       notes:
-        'Cache read is 0.1x base input ($0.20/1M); cache writes incur 1.25x (5m TTL) or 2.0x (1h TTL) on initial write.',
+        'Cache read is 0.05x base input ($0.10/1M); cache writes incur 1.25x (5m TTL) or 2.0x (1h TTL) on initial write.',
     },
     batch: {
       inputUsdPerMillionTokens: 1.0,
@@ -373,7 +385,8 @@ export const PRICING_REGISTRY: readonly PricingModelEntry[] = [
   // ========================
   {
     provider: 'mistral',
-    modelId: 'mistral-large-latest',
+    modelId: 'mistral-large-4',
+    aliases: ['mistral-large-latest'],
     displayName: 'Mistral Large 4',
     tier: 'frontier',
     status: 'active',
@@ -402,7 +415,8 @@ export const PRICING_REGISTRY: readonly PricingModelEntry[] = [
   },
   {
     provider: 'mistral',
-    modelId: 'mistral-small-latest',
+    modelId: 'mistral-small-2603',
+    aliases: ['mistral-small-4-0-26-03', 'mistral-small-latest'],
     displayName: 'Mistral Small 4',
     tier: 'fast',
     status: 'active',
@@ -444,10 +458,29 @@ export const PRICING_REGISTRY: readonly PricingModelEntry[] = [
     status: 'active',
     inputUsdPerMillionTokens: 0.3,
     outputUsdPerMillionTokens: 1.2,
+    timeOfDayPricing: {
+      timezone: 'UTC',
+      peakScheduleDescription:
+        '01:00–04:00 & 06:00–10:00 UTC Mon–Fri (excluding Chinese public holidays)',
+      offPeakScheduleDescription:
+        'All other UTC hours, weekends, and Chinese public holidays (50% off Peak rates)',
+      defaultWindow: 'peak',
+      peak: {
+        inputUsdPerMillionTokens: 0.3,
+        outputUsdPerMillionTokens: 1.2,
+        cachedInputUsdPerMillionTokens: 0.006,
+      },
+      offPeak: {
+        inputUsdPerMillionTokens: 0.15,
+        outputUsdPerMillionTokens: 0.6,
+        cachedInputUsdPerMillionTokens: 0.003,
+      },
+    },
     caching: {
       cachedInputUsdPerMillionTokens: 0.006,
       minimumCacheableTokens: 64,
-      notes: 'Context cache-hit input rate $0.006/1M (Peak); 50% lower during UTC off-peak hours.',
+      notes:
+        'Context cache-hit rate is $0.006/1M during Peak UTC windows and $0.003/1M during Off-Peak UTC windows.',
     },
     batch: null,
     committedCapacity: null,
@@ -459,6 +492,6 @@ export const PRICING_REGISTRY: readonly PricingModelEntry[] = [
     sourceUrl: 'https://api-docs.deepseek.com',
     lastVerifiedDate: '2026-12-18',
     pricingNotes:
-      'Peak-hour standard rates used conservatively ($0.30/$1.20 per 1M); context window omitted where not verified.',
+      'Time-dependent UTC pricing: Peak ($0.30 in / $1.20 out / $0.006 cached per 1M) vs Off-Peak ($0.15 in / $0.60 out / $0.003 cached per 1M). Defaults conservatively to Peak when pricingWindow is unspecified; $1.32/1M on api-docs.deepseek.com applies to deepseek-v4-pro Peak input cache-miss, not deepseek-flash output.',
   },
 ];
