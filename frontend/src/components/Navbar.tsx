@@ -69,6 +69,20 @@ export function Navbar() {
           >
             Review
           </NavLink>
+
+          <NavLink
+            to="/results"
+            className={({ isActive }) =>
+              cn(
+                'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                isActive
+                  ? 'bg-secondary text-foreground'
+                  : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground',
+              )
+            }
+          >
+            Results
+          </NavLink>
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
@@ -128,6 +142,19 @@ export function Navbar() {
               }
             >
               Review
+            </NavLink>
+            <NavLink
+              to="/results"
+              className={({ isActive }) =>
+                cn(
+                  'rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                  isActive
+                    ? 'bg-secondary text-foreground'
+                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+                )
+              }
+            >
+              Results
             </NavLink>
             <div className="pt-2">
               <Link to="/workloads" className="block">

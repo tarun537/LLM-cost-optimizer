@@ -1,4 +1,4 @@
-import type { LlmProvider } from '@/types/workload';
+import type { LlmProvider, TaskType } from '@/types/workload';
 
 export type OptimizationLeverId =
   | 'model_downgrade'
@@ -73,6 +73,7 @@ export interface WorkloadConditionalEvaluation {
 export interface WorkloadCostAnalysisResult {
   workloadId?: string;
   workloadName: string;
+  taskType?: TaskType;
   currentModel: {
     provider: LlmProvider;
     modelId: string;

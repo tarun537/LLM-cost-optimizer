@@ -5,6 +5,13 @@
 - **Minimum Required Tests:** At least **8 automated tests** covering core calculation logic, validation, API contracts, and frontend service/UI behavior.
 - **Policy:** Mark tests as `Pending` until actually implemented and verified.
 
+## Phase 6 Results Dashboard Tests (Implemented & Verified)
+
+| ID   | Suite                | Location                                            | Description                                                                                             | Status            |
+| ---- | -------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------- |
+| F-08 | Dashboard Chart Data | `frontend/src/features/dashboard/chartData.test.ts` | Pure chart data preparation, compatible-only monthly totals, zero-spend empty states, lever aggregation | Passing (Phase 6) |
+| F-09 | Results Dashboard UI | `frontend/src/pages/ResultsDashboardPage.test.tsx`  | Financial summary, separated conditional savings, multi-workload breakdown, loading/error/rerun states  | Passing (Phase 6) |
+
 ## Phase 5 Pricing & Cost Engine Tests (Implemented & Verified)
 
 | ID   | Suite            | Location                                         | Description                                                                                                    | Status            |

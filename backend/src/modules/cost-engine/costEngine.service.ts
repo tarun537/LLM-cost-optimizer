@@ -95,6 +95,7 @@ export function analyzeWorkloadsCost(params: {
     workloadResults.push({
       workloadId: workload.id,
       workloadName: workload.name,
+      taskType: workload.taskType,
       currentModel: {
         provider: currentModel.provider,
         modelId: currentModel.modelId,

@@ -1,9 +1,10 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders } from 'axios';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkloadProvider } from '@/features/workloads/WorkloadContext';
+import { ResultsDashboardPage } from '@/pages/ResultsDashboardPage';
 import { WorkloadReviewPage } from '@/pages/WorkloadReviewPage';
 import * as costEngineService from '@/services/costEngineService';
 import { saveStoredWorkloads } from '@/services/workloadStorage';
@@ -164,9 +165,12 @@ const mockAnalysisSummary: CostAnalysisSummary = {
 
 function renderReviewPage() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/workloads/review']}>
       <WorkloadProvider>
-        <WorkloadReviewPage />
+        <Routes>
+          <Route path="/workloads/review" element={<WorkloadReviewPage />} />
+          <Route path="/results" element={<ResultsDashboardPage />} />
+        </Routes>
       </WorkloadProvider>
     </MemoryRouter>,
   );
@@ -201,14 +205,16 @@ describe('WorkloadReviewPage', () => {
     await user.click(screen.getByRole('button', { name: /run cost analysis/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/deterministic cost analysis summary/i)).toBeTruthy();
+      expect(
+        screen.getByRole('heading', { name: /cost analysis results dashboard/i }),
+      ).toBeTruthy();
     });
 
     expect(analyzeSpy).toHaveBeenCalledWith([sampleWorkload]);
     expect(screen.getAllByText('$1,000.00').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('$0.00').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(/0% estimated savings/i)).toBeTruthy();
-    expect(screen.getAllByText(/\+\$940\.00\/mo/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/0% compatible estimated savings/i)).toBeTruthy();
+    expect(screen.getAllByText(/\+\$940\.00/i).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Claude Haiku 5.5')).toBeTruthy();
   });
 

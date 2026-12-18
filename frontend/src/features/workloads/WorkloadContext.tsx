@@ -3,11 +3,13 @@ import {
   WorkloadContext,
   type WorkloadContextValue,
 } from '@/features/workloads/workloadContextValue';
+import { analyzeWorkloadsCost, formatCostEngineError } from '@/services/costEngineService';
 import {
   clearStoredWorkloads,
   loadStoredWorkloads,
   saveStoredWorkloads,
 } from '@/services/workloadStorage';
+import type { CostAnalysisSummary } from '@/types/costEngine';
 import type { Workload, WorkloadDraft } from '@/types/workload';
 import { createClientId } from '@/utils/workloadOptions';
 
@@ -20,6 +22,10 @@ export function WorkloadProvider({ children }: { children: React.ReactNode }) {
   });
   const [isHydrated] = React.useState<boolean>(true);
   const [dirtyForms, setDirtyForms] = React.useState<Record<string, boolean>>({});
+  const [analysisResult, setAnalysisResult] = React.useState<CostAnalysisSummary | null>(null);
+  const [analysisError, setAnalysisError] = React.useState<string | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = React.useState<boolean>(false);
+  const isAnalyzingRef = React.useRef<boolean>(false);
 
   React.useEffect(() => {
     saveStoredWorkloads(workloads);
@@ -109,8 +115,37 @@ export function WorkloadProvider({ children }: { children: React.ReactNode }) {
   const clearAllWorkloads = React.useCallback((): void => {
     setWorkloads([]);
     setDirtyForms({});
+    setAnalysisResult(null);
+    setAnalysisError(null);
     clearStoredWorkloads();
   }, []);
+
+  const clearAnalysisResult = React.useCallback((): void => {
+    setAnalysisResult(null);
+    setAnalysisError(null);
+  }, []);
+
+  const runCostAnalysis = React.useCallback(async (): Promise<CostAnalysisSummary | null> => {
+    if (workloads.length === 0 || isAnalyzingRef.current) {
+      return null;
+    }
+
+    isAnalyzingRef.current = true;
+    setIsAnalyzing(true);
+    setAnalysisError(null);
+
+    try {
+      const summary = await analyzeWorkloadsCost(workloads);
+      setAnalysisResult(summary);
+      return summary;
+    } catch (error) {
+      setAnalysisError(formatCostEngineError(error));
+      return null;
+    } finally {
+      isAnalyzingRef.current = false;
+      setIsAnalyzing(false);
+    }
+  }, [workloads]);
 
   const getWorkloadById = React.useCallback(
     (id: string): Workload | undefined => workloads.find((item) => item.id === id),
@@ -131,6 +166,11 @@ export function WorkloadProvider({ children }: { children: React.ReactNode }) {
       getWorkloadById,
       hasUnsavedEdits,
       setFormDirtyState,
+      analysisResult,
+      analysisError,
+      isAnalyzing,
+      runCostAnalysis,
+      clearAnalysisResult,
     }),
     [
       workloads,
@@ -145,6 +185,11 @@ export function WorkloadProvider({ children }: { children: React.ReactNode }) {
       getWorkloadById,
       hasUnsavedEdits,
       setFormDirtyState,
+      analysisResult,
+      analysisError,
+      isAnalyzing,
+      runCostAnalysis,
+      clearAnalysisResult,
     ],
   );
 

@@ -129,6 +129,7 @@ export interface WorkloadConditionalEvaluation {
 export interface WorkloadCostAnalysisResult {
   workloadId?: string;
   workloadName: string;
+  taskType: TaskType;
   currentModel: {
     provider: LlmProvider;
     modelId: string;
