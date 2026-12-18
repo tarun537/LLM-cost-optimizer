@@ -109,8 +109,8 @@ Never commit real `.env` files or secrets. Only `.env.example` templates are tra
 ## 8. Pricing Database & Deterministic Cost Engine (Phase 5)
 
 - **`GET /api/pricing`:** Lists verified models from `backend/src/modules/pricing/pricing.registry.ts` (supports `?provider=...&includeDeprecated=true|false`).
-- **`POST /api/cost-engine/analyze`:** Deterministically computes baseline monthly spend, optimized monthly spend, monthly/annual savings, savings %, per-step optimization breakdowns across 5 levers (`model_downgrade`, `model_routing`, `prompt_caching`, `batch_processing`, `committed_capacity`), and up to 3 compatible alternative models per workload.
-- **Strict Rules:** No LLM is ever called for pricing or savings calculations, client-supplied pricing fields are rejected (`400 VALIDATION_ERROR`), unsupported models fail explicitly (`422 UNSUPPORTED_MODEL_PRICING`), and exact `BigInt` pico-dollar math + sequential mutually exclusive lever rules prevent double-counting.
+- **`POST /api/cost-engine/analyze`:** Deterministically computes baseline monthly spend, primary optimized spend & savings from compatible optimizations only, separate conditional potential savings requiring evaluation, per-step optimization breakdowns across 5 levers (`model_downgrade`, `model_routing`, `prompt_caching`, `batch_processing`, `committed_capacity`), and separated `compatible`, `conditional`, and `incompatible` alternatives per workload.
+- **Strict Rules:** No LLM is ever called for pricing or savings calculations, client-supplied pricing fields are rejected (`400 VALIDATION_ERROR`), unsupported models fail explicitly (`422 UNSUPPORTED_MODEL_PRICING`), quality/latency suitability is explicitly marked as an estimate rather than a guarantee, cross-provider/cross-tier alternatives (`uncertain_needs_eval`) are excluded from primary optimized savings, and exact `BigInt` pico-dollar math + sequential mutually exclusive lever rules prevent double-counting.
 
 ## 9. Local PostgreSQL Setup & Prisma Migrations
 

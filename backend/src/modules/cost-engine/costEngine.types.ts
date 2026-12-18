@@ -76,6 +76,8 @@ export interface RoutingAllocationSummary {
   };
 }
 
+export type RecommendationCategory = 'compatible' | 'conditional';
+
 export interface AlternativeModelRecommendation {
   provider: LlmProvider;
   modelId: string;
@@ -86,14 +88,42 @@ export interface AlternativeModelRecommendation {
   estimatedMonthlySavingsUsd: number;
   savingsPercentage: number;
   qualitySuitability: 'verified_compatible' | 'uncertain_needs_eval';
+  recommendationCategory: RecommendationCategory;
   compatibility: {
     qualitySupported: boolean;
     latencySupported: boolean;
     contextWindowSupported: boolean;
+    outputLimitSupported: boolean;
+    isEstimateOnly: true;
   };
+  suitabilityNote: string;
   tradeoffs: string[];
   sourceUrl: string;
   lastVerifiedDate: string;
+}
+
+export interface IncompatibleModelAlternative {
+  provider: LlmProvider;
+  modelId: string;
+  displayName: string;
+  status: 'active' | 'deprecated';
+  compatibility: {
+    qualitySupported: boolean;
+    latencySupported: boolean;
+    contextWindowSupported: boolean;
+    outputLimitSupported: boolean;
+    activeModel: boolean;
+  };
+  reasons: string[];
+}
+
+export interface WorkloadConditionalEvaluation {
+  bestCandidate: AlternativeModelRecommendation | null;
+  potentialAdditionalMonthlySavingsUsd: number;
+  potentialAdditionalAnnualSavingsUsd: number;
+  potentialOptimizedMonthlyCostWithEvalUsd: number;
+  requiresEvaluation: boolean;
+  note: string;
 }
 
 export interface WorkloadCostAnalysisResult {
@@ -129,11 +159,18 @@ export interface WorkloadCostAnalysisResult {
   }>;
   routingAllocation?: RoutingAllocationSummary;
   alternatives: AlternativeModelRecommendation[];
+  alternativeGroups: {
+    compatible: AlternativeModelRecommendation[];
+    conditional: AlternativeModelRecommendation[];
+    incompatible: IncompatibleModelAlternative[];
+  };
+  conditionalEvaluation: WorkloadConditionalEvaluation;
 }
 
 export interface CostAnalysisSummary {
   currency: 'USD';
   pricingBasis: 'official_verified_registry';
+  suitabilityDisclaimer: string;
   calculationSequence: OptimizationLeverId[];
   doubleCountingGuards: string[];
   totals: {
@@ -143,6 +180,10 @@ export interface CostAnalysisSummary {
     monthlySavingsUsd: number;
     annualSavingsUsd: number;
     savingsPercentage: number;
+    potentialAdditionalMonthlySavingsUsd: number;
+    potentialAdditionalAnnualSavingsUsd: number;
+    potentialCombinedMonthlyCostUsd: number;
+    potentialCombinedSavingsPercentage: number;
   };
   workloads: WorkloadCostAnalysisResult[];
 }

@@ -46,5 +46,7 @@
 
 ## Suitability & Evaluation Rules
 
-- Any alternative stepping down a capability tier (e.g. `frontier` -> `fast`) or switching provider families is labeled `uncertain_needs_eval` with explicit evaluation trade-offs.
+- **Estimates, Not Guarantees:** Quality and latency compatibility classifications are deterministic estimates (`isEstimateOnly: true`) derived from documented capability tiers and stated workload requirements, never benchmark guarantees.
+- **Separated Alternative Groups:** Alternatives are partitioned into `compatible` (same provider and same-or-higher tier), `conditional` (`uncertain_needs_eval`: cross-provider or lower-tier alternatives requiring evaluation), and `incompatible` (failing quality, latency, context window, output limit, or deprecated status).
+- **Primary vs Conditional Savings Isolation:** Only `compatible` alternatives contribute to primary optimized cost and estimated savings; `conditional` alternatives (`uncertain_needs_eval`) are excluded from primary savings and surfaced separately as potential additional savings pending evaluation.
 - Models with `status: 'deprecated'` or `contextWindow: null` are excluded from automatic downgrade/alternative recommendations.

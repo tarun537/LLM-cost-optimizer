@@ -16,11 +16,16 @@ import {
 import type {
   AlternativeModelRecommendation,
   CostEngineWorkloadInput,
+  IncompatibleModelAlternative,
   OptimizationLeverId,
   OptimizationSettingsInput,
   OptimizationStepResult,
   RoutingAllocationSummary,
+  WorkloadConditionalEvaluation,
 } from './costEngine.types';
+
+export const SUITABILITY_DISCLAIMER =
+  'Model quality and latency compatibility classifications are deterministic estimates derived from capability tiers and stated requirements—not empirical guarantees. Cross-provider and cross-tier alternatives require evaluation before applying savings.';
 
 export const CALCULATION_SEQUENCE: OptimizationLeverId[] = [
   'model_downgrade',
@@ -31,6 +36,8 @@ export const CALCULATION_SEQUENCE: OptimizationLeverId[] = [
 ];
 
 export const DOUBLE_COUNTING_GUARDS: string[] = [
+  'Only verified same-provider, same-or-higher capability tier alternatives contribute to primary validated savings; cross-provider or lower-tier conditional alternatives are excluded from primary optimized spend.',
+  'Potential additional savings from conditional alternatives are evaluated relative to post-optimization compatible spend so primary and conditional savings never overlap or double-count.',
   'Model downgrade and model routing operate on mutually exclusive request partitions totaling 100%.',
   'Prompt caching is applied strictly to the cacheable input token slice above the provider minimum cacheable token threshold.',
   'Batch processing replaces real-time standard/cached rates on eligible segments only when strictly cheaper than prompt caching—never stacked onto cached tokens.',
@@ -116,22 +123,78 @@ export function assessQualitySuitability(
   };
 }
 
-export function findAlternativeModels(
+interface EvaluatedCandidate {
+  model: PricingModelEntry;
+  estimatedCostPico: bigint;
+  recommendation: AlternativeModelRecommendation;
+}
+
+function buildIncompatibilityEntry(
+  workload: CostEngineWorkloadInput,
+  candidate: PricingModelEntry,
+  compat: ReturnType<typeof checkModelCompatibility>,
+): IncompatibleModelAlternative {
+  const reasons: string[] = [];
+  const totalTokensPerRequest = workload.averageInputTokens + workload.averageOutputTokens;
+
+  if (candidate.status !== 'active') {
+    reasons.push(
+      candidate.deprecationNotice ?? 'Deprecated model excluded from active recommendations.',
+    );
+  }
+  if (!compat.qualitySupported) {
+    reasons.push(
+      `Estimated tier does not support "${workload.qualityRequirement}" quality requirement.`,
+    );
+  }
+  if (!compat.latencySupported) {
+    reasons.push(`Does not satisfy "${workload.latencyRequirement}" latency requirement estimate.`);
+  }
+  if (!compat.contextWindowSupported) {
+    reasons.push(
+      candidate.contextWindow === null
+        ? 'Context window is unverified for automatic recommendation.'
+        : `Context window (${candidate.contextWindow.toLocaleString()}) is smaller than required ${totalTokensPerRequest.toLocaleString()} tokens/request.`,
+    );
+  }
+  if (!compat.outputLimitSupported) {
+    reasons.push(
+      candidate.maxOutputTokens === null
+        ? `Requested ${workload.averageOutputTokens.toLocaleString()} output tokens exceeds conservative unverified limit (4,096).`
+        : `Max output tokens (${candidate.maxOutputTokens.toLocaleString()}) is below ${workload.averageOutputTokens.toLocaleString()}.`,
+    );
+  }
+
+  return {
+    provider: candidate.provider,
+    modelId: candidate.modelId,
+    displayName: candidate.displayName,
+    status: candidate.status,
+    compatibility: {
+      qualitySupported: compat.qualitySupported,
+      latencySupported: compat.latencySupported,
+      contextWindowSupported: compat.contextWindowSupported,
+      outputLimitSupported: compat.outputLimitSupported,
+      activeModel: candidate.status === 'active',
+    },
+    reasons,
+  };
+}
+
+export function classifyModelAlternatives(
   workload: CostEngineWorkloadInput,
   currentModel: PricingModelEntry,
   baselineCostPico: bigint,
   registry: readonly PricingModelEntry[],
   pricingWindow: PricingWindowMode = 'peak',
-): Array<{
-  model: PricingModelEntry;
-  estimatedCostPico: bigint;
-  recommendation: AlternativeModelRecommendation;
-}> {
-  const candidates: Array<{
-    model: PricingModelEntry;
-    estimatedCostPico: bigint;
-    recommendation: AlternativeModelRecommendation;
-  }> = [];
+): {
+  compatible: EvaluatedCandidate[];
+  conditional: EvaluatedCandidate[];
+  incompatible: IncompatibleModelAlternative[];
+} {
+  const compatible: EvaluatedCandidate[] = [];
+  const conditional: EvaluatedCandidate[] = [];
+  const incompatible: IncompatibleModelAlternative[] = [];
 
   for (const candidate of registry) {
     if (
@@ -143,6 +206,7 @@ export function findAlternativeModels(
 
     const compat = checkModelCompatibility(workload, candidate);
     if (!compat.compatible) {
+      incompatible.push(buildIncompatibilityEntry(workload, candidate, compat));
       continue;
     }
 
@@ -160,13 +224,14 @@ export function findAlternativeModels(
 
     const savingsPico = baselineCostPico - seg.totalCostPico;
     const { suitability, tradeoffs } = assessQualitySuitability(currentModel, candidate);
+    const category = suitability === 'verified_compatible' ? 'compatible' : 'conditional';
     const candidateRates = resolveEffectiveRates(
       candidate,
       workload.averageInputTokens,
       pricingWindow,
     );
 
-    candidates.push({
+    const evaluated: EvaluatedCandidate = {
       model: candidate,
       estimatedCostPico: seg.totalCostPico,
       recommendation: {
@@ -179,27 +244,67 @@ export function findAlternativeModels(
         estimatedMonthlySavingsUsd: picoToUsd(savingsPico),
         savingsPercentage: calculateSavingsPercentage(baselineCostPico, savingsPico),
         qualitySuitability: suitability,
+        recommendationCategory: category,
         compatibility: {
           qualitySupported: compat.qualitySupported,
           latencySupported: compat.latencySupported,
           contextWindowSupported: compat.contextWindowSupported,
+          outputLimitSupported: compat.outputLimitSupported,
+          isEstimateOnly: true,
         },
+        suitabilityNote:
+          category === 'compatible'
+            ? 'Estimate: same provider and capability tier satisfies stated requirements; verify parity in staging.'
+            : 'Estimate only: cross-provider or lower-tier switch requires evaluation before assuming quality/latency equivalence.',
         tradeoffs,
         sourceUrl: candidate.sourceUrl,
         lastVerifiedDate: candidate.lastVerifiedDate,
       },
-    });
+    };
+
+    if (category === 'compatible') {
+      compatible.push(evaluated);
+    } else {
+      conditional.push(evaluated);
+    }
   }
 
-  candidates.sort((a, b) => {
+  const byCostAsc = (a: EvaluatedCandidate, b: EvaluatedCandidate) => {
+    if (a.estimatedCostPico < b.estimatedCostPico) return -1;
+    if (a.estimatedCostPico > b.estimatedCostPico) return 1;
+    return `${a.model.provider}:${a.model.modelId}`.localeCompare(
+      `${b.model.provider}:${b.model.modelId}`,
+    );
+  };
+
+  compatible.sort(byCostAsc);
+  conditional.sort(byCostAsc);
+
+  return { compatible, conditional, incompatible };
+}
+
+export function findAlternativeModels(
+  workload: CostEngineWorkloadInput,
+  currentModel: PricingModelEntry,
+  baselineCostPico: bigint,
+  registry: readonly PricingModelEntry[],
+  pricingWindow: PricingWindowMode = 'peak',
+): EvaluatedCandidate[] {
+  const { compatible, conditional } = classifyModelAlternatives(
+    workload,
+    currentModel,
+    baselineCostPico,
+    registry,
+    pricingWindow,
+  );
+  const combined = [...compatible, ...conditional].sort((a, b) => {
     if (a.estimatedCostPico < b.estimatedCostPico) return -1;
     if (a.estimatedCostPico > b.estimatedCostPico) return 1;
     return `${a.model.provider}:${a.model.modelId}`.localeCompare(
       `${b.model.provider}:${b.model.modelId}`,
     );
   });
-
-  return candidates.slice(0, 3);
+  return combined.slice(0, 3);
 }
 
 export function evaluateCommittedCapacityCostPico(params: {
@@ -269,9 +374,16 @@ export function runOptimizationPipeline(params: {
 }): {
   baselineCostPico: bigint;
   optimizedCostPico: bigint;
+  additionalConditionalSavingsPico: bigint;
   steps: OptimizationStepResult[];
   routingAllocation?: RoutingAllocationSummary;
   alternatives: AlternativeModelRecommendation[];
+  alternativeGroups: {
+    compatible: AlternativeModelRecommendation[];
+    conditional: AlternativeModelRecommendation[];
+    incompatible: IncompatibleModelAlternative[];
+  };
+  conditionalEvaluation: WorkloadConditionalEvaluation;
 } {
   const { workload, currentModel, settings, registry } = params;
   const pricingWindow: PricingWindowMode = settings.pricingWindow ?? 'peak';
@@ -335,19 +447,37 @@ export function runOptimizationPipeline(params: {
     return {
       baselineCostPico: 0n,
       optimizedCostPico: 0n,
+      additionalConditionalSavingsPico: 0n,
       steps: zeroSteps,
       alternatives: [],
+      alternativeGroups: {
+        compatible: [],
+        conditional: [],
+        incompatible: [],
+      },
+      conditionalEvaluation: {
+        bestCandidate: null,
+        potentialAdditionalMonthlySavingsUsd: 0,
+        potentialAdditionalAnnualSavingsUsd: 0,
+        potentialOptimizedMonthlyCostWithEvalUsd: 0,
+        requiresEvaluation: false,
+        note: 'Workload has zero monthly requests.',
+      },
     };
   }
 
-  const alternativeCandidates = findAlternativeModels(
+  const classified = classifyModelAlternatives(
     workload,
     currentModel,
     baselineCostPico,
     registry,
     pricingWindow,
   );
-  const alternatives = alternativeCandidates.map((c) => c.recommendation);
+  const compatibleRecs = classified.compatible.map((c) => c.recommendation);
+  const conditionalRecs = classified.conditional.map((c) => c.recommendation);
+  const alternatives = [...compatibleRecs, ...conditionalRecs]
+    .sort((a, b) => a.estimatedMonthlyCostUsd - b.estimatedMonthlyCostUsd)
+    .slice(0, 3);
 
   let segments: ActiveSegment[] = [
     {
@@ -395,7 +525,7 @@ export function runOptimizationPipeline(params: {
         'Skipped because an explicit partial model routing split is configured; avoids double-counting request switches.',
       assumptions: [],
     });
-  } else if (alternativeCandidates.length === 0) {
+  } else if (classified.compatible.length === 0) {
     steps.push({
       lever: 'model_downgrade',
       label: 'Model Downgrade',
@@ -404,11 +534,19 @@ export function runOptimizationPipeline(params: {
       costAfterUsd: picoToUsd(currentCostPico),
       incrementalSavingsUsd: 0,
       reason:
-        'No cheaper active verified model meets all quality, latency, and context window constraints.',
-      assumptions: [],
+        classified.conditional.length > 0
+          ? `No verified same-provider/same-tier downgrade available. Conditional alternatives (e.g. ${classified.conditional[0].model.displayName}) are excluded from primary savings pending evaluation.`
+          : 'No cheaper active verified model meets all quality, latency, and context window constraints.',
+      assumptions:
+        classified.conditional.length > 0
+          ? [
+              'Quality and latency compatibility are estimates, not guarantees.',
+              'Conditional cross-provider or lower-tier alternatives appear separately under potential savings requiring evaluation.',
+            ]
+          : [],
     });
   } else {
-    const bestAlt = alternativeCandidates[0];
+    const bestAlt = classified.compatible[0];
     const nextSegments: ActiveSegment[] = [
       {
         requests: workload.monthlyRequests,
@@ -497,8 +635,8 @@ export function runOptimizationPipeline(params: {
         );
       }
       targetModel = lookup.model;
-    } else if (alternativeCandidates.length > 0) {
-      targetModel = alternativeCandidates[0].model;
+    } else if (classified.compatible.length > 0) {
+      targetModel = classified.compatible[0].model;
     }
 
     if (routingPct <= 0) {
@@ -839,11 +977,80 @@ export function runOptimizationPipeline(params: {
     }
   }
 
+  const safePrimaryOptimizedPico = currentCostPico < 0n ? 0n : currentCostPico;
+
+  let additionalConditionalSavingsPico = 0n;
+  let conditionalEvaluation: WorkloadConditionalEvaluation = {
+    bestCandidate: null,
+    potentialAdditionalMonthlySavingsUsd: 0,
+    potentialAdditionalAnnualSavingsUsd: 0,
+    potentialOptimizedMonthlyCostWithEvalUsd: picoToUsd(safePrimaryOptimizedPico),
+    requiresEvaluation: false,
+    note: 'No additional savings identified beyond validated compatible optimizations.',
+  };
+
+  if (settings.enableModelDowngrade && classified.conditional.length > 0) {
+    const bestCond = classified.conditional[0];
+    const cacheablePerReq = Math.floor(
+      (workload.averageInputTokens * workload.cacheableInputPercentage) / 100,
+    );
+    const condCachingEligible =
+      settings.enablePromptCaching &&
+      workload.cacheableInputPercentage > 0 &&
+      bestCond.model.caching !== null &&
+      cacheablePerReq >= bestCond.model.caching.minimumCacheableTokens;
+
+    const condRealTimePico = calculateModelSegmentCostPico({
+      requests: workload.monthlyRequests,
+      averageInputTokens: workload.averageInputTokens,
+      averageOutputTokens: workload.averageOutputTokens,
+      model: bestCond.model,
+      useCaching: condCachingEligible,
+      cacheableInputPercentage: workload.cacheableInputPercentage,
+      useBatch: false,
+      pricingWindow,
+    }).totalCostPico;
+
+    const condBatchPico =
+      settings.enableBatchProcessing && workload.batchEligible && bestCond.model.batch !== null
+        ? calculateModelSegmentCostPico({
+            requests: workload.monthlyRequests,
+            averageInputTokens: workload.averageInputTokens,
+            averageOutputTokens: workload.averageOutputTokens,
+            model: bestCond.model,
+            useBatch: true,
+            pricingWindow,
+          }).totalCostPico
+        : condRealTimePico;
+
+    const bestCondPostLeversPico =
+      condBatchPico < condRealTimePico ? condBatchPico : condRealTimePico;
+
+    if (safePrimaryOptimizedPico > bestCondPostLeversPico) {
+      additionalConditionalSavingsPico = safePrimaryOptimizedPico - bestCondPostLeversPico;
+      conditionalEvaluation = {
+        bestCandidate: bestCond.recommendation,
+        potentialAdditionalMonthlySavingsUsd: picoToUsd(additionalConditionalSavingsPico),
+        potentialAdditionalAnnualSavingsUsd: picoToUsd(additionalConditionalSavingsPico * 12n),
+        potentialOptimizedMonthlyCostWithEvalUsd: picoToUsd(bestCondPostLeversPico),
+        requiresEvaluation: true,
+        note: `Estimated additional savings if ${bestCond.model.displayName} passes quality (${workload.qualityRequirement}) and latency (${workload.latencyRequirement}) evaluation. Compatibility classification is an estimate, not a guarantee.`,
+      };
+    }
+  }
+
   return {
     baselineCostPico,
-    optimizedCostPico: currentCostPico < 0n ? 0n : currentCostPico,
+    optimizedCostPico: safePrimaryOptimizedPico,
+    additionalConditionalSavingsPico,
     steps,
     routingAllocation,
     alternatives,
+    alternativeGroups: {
+      compatible: compatibleRecs,
+      conditional: conditionalRecs,
+      incompatible: classified.incompatible,
+    },
+    conditionalEvaluation,
   };
 }

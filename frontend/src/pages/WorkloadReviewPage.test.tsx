@@ -29,6 +29,8 @@ const sampleWorkload: Workload = {
 const mockAnalysisSummary: CostAnalysisSummary = {
   currency: 'USD',
   pricingBasis: 'official_verified_registry',
+  suitabilityDisclaimer:
+    'Model quality and latency compatibility classifications are estimates, not guarantees.',
   calculationSequence: [
     'model_downgrade',
     'model_routing',
@@ -40,10 +42,14 @@ const mockAnalysisSummary: CostAnalysisSummary = {
   totals: {
     workloadCount: 1,
     baselineMonthlyCostUsd: 1000,
-    optimizedMonthlyCostUsd: 35,
-    monthlySavingsUsd: 965,
-    annualSavingsUsd: 11580,
-    savingsPercentage: 96.5,
+    optimizedMonthlyCostUsd: 1000,
+    monthlySavingsUsd: 0,
+    annualSavingsUsd: 0,
+    savingsPercentage: 0,
+    potentialAdditionalMonthlySavingsUsd: 940,
+    potentialAdditionalAnnualSavingsUsd: 11280,
+    potentialCombinedMonthlyCostUsd: 60,
+    potentialCombinedSavingsPercentage: 94,
   },
   workloads: [
     {
@@ -66,45 +72,92 @@ const mockAnalysisSummary: CostAnalysisSummary = {
       baselineMonthlyCostUsd: 1000,
       baselineInputCostUsd: 500,
       baselineOutputCostUsd: 500,
-      optimizedMonthlyCostUsd: 35,
-      monthlySavingsUsd: 965,
-      annualSavingsUsd: 11580,
-      savingsPercentage: 96.5,
+      optimizedMonthlyCostUsd: 1000,
+      monthlySavingsUsd: 0,
+      annualSavingsUsd: 0,
+      savingsPercentage: 0,
       optimizationSteps: [
         {
           lever: 'model_downgrade',
           label: 'Model Downgrade',
-          status: 'applied',
+          status: 'skipped',
           costBeforeUsd: 1000,
-          costAfterUsd: 60,
-          incrementalSavingsUsd: 940,
-          reason: 'Switched to GPT-4o mini.',
-          assumptions: ['Requires evaluation.'],
+          costAfterUsd: 1000,
+          incrementalSavingsUsd: 0,
+          reason: 'No verified same-provider/same-tier downgrade available.',
+          assumptions: ['Quality and latency compatibility are estimates, not guarantees.'],
         },
       ],
-      appliedLevers: ['model_downgrade'],
-      skippedLevers: [],
+      appliedLevers: [],
+      skippedLevers: [
+        {
+          lever: 'model_downgrade',
+          status: 'skipped',
+          reason: 'No verified same-provider/same-tier downgrade available.',
+        },
+      ],
       alternatives: [
         {
-          provider: 'openai',
-          modelId: 'gpt-4o-mini',
-          displayName: 'GPT-4o mini',
-          inputUsdPerMillionTokens: 0.15,
-          outputUsdPerMillionTokens: 0.6,
+          provider: 'anthropic',
+          modelId: 'claude-haiku-5-5',
+          displayName: 'Claude Haiku 5.5',
+          inputUsdPerMillionTokens: 0.1,
+          outputUsdPerMillionTokens: 0.5,
           estimatedMonthlyCostUsd: 60,
           estimatedMonthlySavingsUsd: 940,
           savingsPercentage: 94,
           qualitySuitability: 'uncertain_needs_eval',
+          recommendationCategory: 'conditional',
           compatibility: {
             qualitySupported: true,
             latencySupported: true,
             contextWindowSupported: true,
+            outputLimitSupported: true,
+            isEstimateOnly: true,
           },
+          suitabilityNote: 'Estimate only: cross-provider/tier requires evaluation.',
           tradeoffs: ['Lower capability tier'],
-          sourceUrl: 'https://openai.com/api/pricing/',
+          sourceUrl: 'https://www.anthropic.com/pricing',
           lastVerifiedDate: '2026-12-18',
         },
       ],
+      alternativeGroups: {
+        compatible: [],
+        conditional: [
+          {
+            provider: 'anthropic',
+            modelId: 'claude-haiku-5-5',
+            displayName: 'Claude Haiku 5.5',
+            inputUsdPerMillionTokens: 0.1,
+            outputUsdPerMillionTokens: 0.5,
+            estimatedMonthlyCostUsd: 60,
+            estimatedMonthlySavingsUsd: 940,
+            savingsPercentage: 94,
+            qualitySuitability: 'uncertain_needs_eval',
+            recommendationCategory: 'conditional',
+            compatibility: {
+              qualitySupported: true,
+              latencySupported: true,
+              contextWindowSupported: true,
+              outputLimitSupported: true,
+              isEstimateOnly: true,
+            },
+            suitabilityNote: 'Estimate only: cross-provider/tier requires evaluation.',
+            tradeoffs: ['Lower capability tier'],
+            sourceUrl: 'https://www.anthropic.com/pricing',
+            lastVerifiedDate: '2026-12-18',
+          },
+        ],
+        incompatible: [],
+      },
+      conditionalEvaluation: {
+        bestCandidate: null,
+        potentialAdditionalMonthlySavingsUsd: 940,
+        potentialAdditionalAnnualSavingsUsd: 11280,
+        potentialOptimizedMonthlyCostWithEvalUsd: 60,
+        requiresEvaluation: true,
+        note: 'Evaluate Claude Haiku 5.5 quality before cutover.',
+      },
     },
   ],
 };
@@ -152,11 +205,11 @@ describe('WorkloadReviewPage', () => {
     });
 
     expect(analyzeSpy).toHaveBeenCalledWith([sampleWorkload]);
-    expect(screen.getByText('$1,000.00')).toBeTruthy();
-    expect(screen.getByText('$35.00')).toBeTruthy();
-    expect(screen.getByText('$11,580.00')).toBeTruthy();
-    expect(screen.getByText(/96\.5% potential savings/i)).toBeTruthy();
-    expect(screen.getByText('GPT-4o mini')).toBeTruthy();
+    expect(screen.getAllByText('$1,000.00').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('$0.00').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/0% estimated savings/i)).toBeTruthy();
+    expect(screen.getAllByText(/\+\$940\.00\/mo/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Claude Haiku 5.5')).toBeTruthy();
   });
 
   it('displays clear unsupported-pricing errors returned by the backend', async () => {

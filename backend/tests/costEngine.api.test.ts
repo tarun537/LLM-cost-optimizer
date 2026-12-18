@@ -45,7 +45,11 @@ describe('POST /api/cost-engine/analyze API', () => {
     expect(response.body.data.totals.optimizedMonthlyCostUsd).toBeLessThan(
       response.body.data.totals.baselineMonthlyCostUsd,
     );
+    expect(response.body.data.totals.potentialAdditionalMonthlySavingsUsd).toBeGreaterThan(0);
+    expect(response.body.data.suitabilityDisclaimer).toMatch(/estimates/i);
     expect(response.body.data.workloads).toHaveLength(2);
+    expect(response.body.data.workloads[0].appliedLevers).not.toContain('model_downgrade');
+    expect(response.body.data.workloads[0].alternativeGroups.conditional.length).toBeGreaterThan(0);
   });
 
   it('rejects client-supplied pricing or unknown fields via strict Zod validation', async () => {

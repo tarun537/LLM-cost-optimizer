@@ -10,6 +10,7 @@ import {
 import {
   CALCULATION_SEQUENCE,
   DOUBLE_COUNTING_GUARDS,
+  SUITABILITY_DISCLAIMER,
   runOptimizationPipeline,
 } from './costEngine.optimizations';
 import type {
@@ -39,6 +40,7 @@ export function analyzeWorkloadsCost(params: {
 
   let totalBaselinePico = 0n;
   let totalOptimizedPico = 0n;
+  let totalPotentialAdditionalSavingsPico = 0n;
   const workloadResults: WorkloadCostAnalysisResult[] = [];
 
   for (const workload of params.workloads) {
@@ -78,6 +80,7 @@ export function analyzeWorkloadsCost(params: {
 
     totalBaselinePico += pipeline.baselineCostPico;
     totalOptimizedPico += pipeline.optimizedCostPico;
+    totalPotentialAdditionalSavingsPico += pipeline.additionalConditionalSavingsPico;
 
     const appliedLevers = pipeline.steps.filter((s) => s.status === 'applied').map((s) => s.lever);
 
@@ -118,15 +121,26 @@ export function analyzeWorkloadsCost(params: {
       skippedLevers,
       ...(pipeline.routingAllocation ? { routingAllocation: pipeline.routingAllocation } : {}),
       alternatives: pipeline.alternatives,
+      alternativeGroups: pipeline.alternativeGroups,
+      conditionalEvaluation: pipeline.conditionalEvaluation,
     });
   }
 
   const totalSavingsPico =
     totalBaselinePico > totalOptimizedPico ? totalBaselinePico - totalOptimizedPico : 0n;
+  const totalPotentialCombinedOptimizedPico =
+    totalOptimizedPico > totalPotentialAdditionalSavingsPico
+      ? totalOptimizedPico - totalPotentialAdditionalSavingsPico
+      : 0n;
+  const totalPotentialCombinedSavingsPico =
+    totalBaselinePico > totalPotentialCombinedOptimizedPico
+      ? totalBaselinePico - totalPotentialCombinedOptimizedPico
+      : 0n;
 
   return {
     currency: 'USD',
     pricingBasis: 'official_verified_registry',
+    suitabilityDisclaimer: SUITABILITY_DISCLAIMER,
     calculationSequence: CALCULATION_SEQUENCE,
     doubleCountingGuards: DOUBLE_COUNTING_GUARDS,
     totals: {
@@ -136,6 +150,13 @@ export function analyzeWorkloadsCost(params: {
       monthlySavingsUsd: picoToUsd(totalSavingsPico),
       annualSavingsUsd: picoToUsd(totalSavingsPico * 12n),
       savingsPercentage: calculateSavingsPercentage(totalBaselinePico, totalSavingsPico),
+      potentialAdditionalMonthlySavingsUsd: picoToUsd(totalPotentialAdditionalSavingsPico),
+      potentialAdditionalAnnualSavingsUsd: picoToUsd(totalPotentialAdditionalSavingsPico * 12n),
+      potentialCombinedMonthlyCostUsd: picoToUsd(totalPotentialCombinedOptimizedPico),
+      potentialCombinedSavingsPercentage: calculateSavingsPercentage(
+        totalBaselinePico,
+        totalPotentialCombinedSavingsPico,
+      ),
     },
     workloads: workloadResults,
   };

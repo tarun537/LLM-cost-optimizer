@@ -97,6 +97,10 @@
     - Marked legacy OpenAI models (`gpt-4o`, `gpt-4o-mini`, `gpt-4.1`, `gpt-4.1-mini`) `deprecated` (`2027-01-14` scheduled shutdown) so they stay usable for baseline calculation while excluded from active alternative recommendations
     - Updated Mistral entries to canonical `mistral-large-4` and `mistral-small-2603` IDs alongside `-latest` aliases
     - Audited and added derived regression tests for the two-workload `$1,445 -> $71.50` (`95.05%`) example; total suite now 89 backend tests + 19 frontend tests (108 passing)
+  - **Phase 5 Final Correction (`2026-12-18`):**
+    - Separated recommendation outputs into `compatible` (eligible for primary savings), `conditional` (`uncertain_needs_eval` cross-provider/tier requiring evaluation), and `incompatible` (with explicit rejection reasons)
+    - Excluded `uncertain_needs_eval` alternatives from primary `optimizedMonthlyCostUsd` and `monthlySavingsUsd`, surfacing their incremental post-compatible upside separately in `conditionalEvaluation` and `totals.potentialAdditionalMonthlySavingsUsd`
+    - Labeled quality/latency suitability explicitly as deterministic estimates (`suitabilityDisclaimer`, `isEstimateOnly: true`) in API responses and `WorkloadReviewPage.tsx`
 - **Decisions & Tradeoffs:**
   - Used `BigInt` pico-dollars (`1 USD = 10^12 pico-USD`) to avoid floating-point rounding drift across token prices like `$0.006/1M` and `$0.075/1M`
   - Marked committed capacity `unavailable` on public pay-as-you-go registry entries lacking uniform monthly commitment terms rather than inventing arbitrary commitment discounts

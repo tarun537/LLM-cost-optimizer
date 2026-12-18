@@ -119,13 +119,10 @@ export function WorkloadReviewPage() {
                   </CardTitle>
                 </div>
                 <Badge tone="success">
-                  {analysisResult.totals.savingsPercentage}% potential savings
+                  {analysisResult.totals.savingsPercentage}% estimated savings
                 </Badge>
               </div>
-              <CardDescription>
-                Calculated deterministically from official verified provider pricing (no LLM
-                estimation). Full interactive dashboard and reports will arrive in Phase 6.
-              </CardDescription>
+              <CardDescription>{analysisResult.suitabilityDisclaimer}</CardDescription>
             </CardHeader>
 
             <CardContent className="space-y-6">
@@ -140,7 +137,7 @@ export function WorkloadReviewPage() {
                 </div>
                 <div className="rounded-lg border bg-background p-4">
                   <dt className="text-xs font-medium text-muted-foreground">
-                    Optimized Monthly Spend
+                    Optimized Spend (Compatible)
                   </dt>
                   <dd className="mt-1 text-xl font-bold text-primary">
                     {formatUsd(analysisResult.totals.optimizedMonthlyCostUsd)}
@@ -163,6 +160,28 @@ export function WorkloadReviewPage() {
                   </dd>
                 </div>
               </dl>
+
+              {analysisResult.totals.potentialAdditionalMonthlySavingsUsd > 0 && (
+                <div className="rounded-xl border border-amber-300/70 bg-amber-50/70 p-4 text-sm text-amber-950">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold">
+                      Potential Additional Savings (Requires Quality &amp; Latency Evaluation):
+                    </span>
+                    <Badge tone="warning">
+                      +{formatUsd(analysisResult.totals.potentialAdditionalMonthlySavingsUsd)}/mo (+
+                      {formatUsd(analysisResult.totals.potentialAdditionalAnnualSavingsUsd)}/yr)
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-amber-900/90">
+                    Excluded from primary validated savings above. If conditional alternatives pass
+                    evaluation, combined monthly spend is estimated at{' '}
+                    <strong>
+                      {formatUsd(analysisResult.totals.potentialCombinedMonthlyCostUsd)}
+                    </strong>{' '}
+                    ({analysisResult.totals.potentialCombinedSavingsPercentage}% total reduction).
+                  </p>
+                </div>
+              )}
 
               <div className="space-y-4">
                 {analysisResult.workloads.map((item, index) => (
@@ -223,40 +242,98 @@ export function WorkloadReviewPage() {
                       </ul>
                     </div>
 
-                    {item.alternatives.length > 0 && (
-                      <div className="space-y-2">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                          Compatible Alternative Models (Up to 3)
-                        </p>
-                        <div className="grid gap-2 sm:grid-cols-3">
-                          {item.alternatives.map((alt) => (
-                            <div
-                              key={`${alt.provider}:${alt.modelId}`}
-                              className="rounded-lg border bg-card p-3 text-xs space-y-1"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-semibold text-foreground">
-                                  {alt.displayName}
-                                </span>
-                                <Badge
-                                  tone={
-                                    alt.qualitySuitability === 'verified_compatible'
-                                      ? 'success'
-                                      : 'warning'
-                                  }
+                    {item.conditionalEvaluation.requiresEvaluation && (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-950">
+                        <span className="font-semibold">
+                          Potential additional savings requiring evaluation: +
+                          {formatUsd(
+                            item.conditionalEvaluation.potentialAdditionalMonthlySavingsUsd,
+                          )}
+                          /mo
+                        </span>{' '}
+                        <span className="text-amber-900/90">
+                          — {item.conditionalEvaluation.note}
+                        </span>
+                      </div>
+                    )}
+
+                    {(item.alternativeGroups.compatible.length > 0 ||
+                      item.alternativeGroups.conditional.length > 0 ||
+                      item.alternativeGroups.incompatible.length > 0) && (
+                      <div className="space-y-3">
+                        {item.alternativeGroups.compatible.length > 0 && (
+                          <div className="space-y-1.5">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                              Compatible Alternatives (Eligible for Estimated Savings)
+                            </p>
+                            <div className="grid gap-2 sm:grid-cols-3">
+                              {item.alternativeGroups.compatible.map((alt) => (
+                                <div
+                                  key={`${alt.provider}:${alt.modelId}`}
+                                  className="rounded-lg border bg-card p-3 text-xs space-y-1"
                                 >
-                                  {alt.savingsPercentage}% less
-                                </Badge>
-                              </div>
-                              <p className="text-muted-foreground">
-                                {formatUsd(alt.estimatedMonthlyCostUsd)}/mo &middot;{' '}
-                                {alt.qualitySuitability === 'verified_compatible'
-                                  ? 'Same tier/provider'
-                                  : 'Needs eval'}
-                              </p>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold text-foreground">
+                                      {alt.displayName}
+                                    </span>
+                                    <Badge tone="success">{alt.savingsPercentage}% less</Badge>
+                                  </div>
+                                  <p className="text-muted-foreground">
+                                    {formatUsd(alt.estimatedMonthlyCostUsd)}/mo &middot;{' '}
+                                    {alt.suitabilityNote}
+                                  </p>
+                                </div>
+                              ))}
                             </div>
-                          ))}
-                        </div>
+                          </div>
+                        )}
+
+                        {item.alternativeGroups.conditional.length > 0 && (
+                          <div className="space-y-1.5">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                              Conditional Alternatives (Requires Evaluation &mdash; Excluded from
+                              Primary Savings)
+                            </p>
+                            <div className="grid gap-2 sm:grid-cols-3">
+                              {item.alternativeGroups.conditional.slice(0, 3).map((alt) => (
+                                <div
+                                  key={`${alt.provider}:${alt.modelId}`}
+                                  className="rounded-lg border border-amber-200/80 bg-card p-3 text-xs space-y-1"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold text-foreground">
+                                      {alt.displayName}
+                                    </span>
+                                    <Badge tone="warning">{alt.savingsPercentage}% est. less</Badge>
+                                  </div>
+                                  <p className="text-muted-foreground">
+                                    {formatUsd(alt.estimatedMonthlyCostUsd)}/mo &middot; Estimate:
+                                    needs eval
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {item.alternativeGroups.incompatible.length > 0 && (
+                          <div className="space-y-1">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                              Incompatible Alternatives (
+                              {item.alternativeGroups.incompatible.length} excluded)
+                            </p>
+                            <ul className="space-y-1 text-xs text-muted-foreground">
+                              {item.alternativeGroups.incompatible.slice(0, 3).map((inc) => (
+                                <li key={`${inc.provider}:${inc.modelId}`}>
+                                  <span className="font-medium text-foreground">
+                                    {inc.displayName}:
+                                  </span>{' '}
+                                  {inc.reasons[0]}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

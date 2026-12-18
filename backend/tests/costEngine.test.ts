@@ -66,8 +66,34 @@ describe('Deterministic cost engine — baseline calculations', () => {
 });
 
 describe('Deterministic cost engine — model downgrade', () => {
-  it('6. selects cheaper compatible alternative models (up to 3)', () => {
-    const result = analyzeWorkloadsCost({
+  it('6. applies compatible alternatives to primary savings and isolates conditional/incompatible alternatives', () => {
+    const compatibleWorkload: CostEngineWorkloadInput = {
+      ...BASE_WORKLOAD,
+      provider: 'google',
+      modelName: 'gemini-3.5-flash-lite',
+      qualityRequirement: 'medium',
+      batchEligible: false,
+      cacheableInputPercentage: 0,
+    };
+
+    const compatibleResult = analyzeWorkloadsCost({
+      workloads: [compatibleWorkload],
+      optimizationSettings: {
+        enableModelDowngrade: true,
+        enablePromptCaching: false,
+        enableBatchProcessing: false,
+        enableModelRouting: false,
+        enableCommittedCapacity: false,
+      },
+    });
+
+    const compatWl = compatibleResult.workloads[0];
+    expect(compatWl.appliedLevers).toEqual(['model_downgrade']);
+    expect(compatWl.optimizedMonthlyCostUsd).toBeLessThan(compatWl.baselineMonthlyCostUsd);
+    expect(compatWl.alternativeGroups.compatible.length).toBeGreaterThan(0);
+
+    // For OpenAI GPT-4o (high quality), cheaper alternatives are cross-provider/lower-tier (conditional)
+    const conditionalResult = analyzeWorkloadsCost({
       workloads: [BASE_WORKLOAD],
       optimizationSettings: {
         enableModelDowngrade: true,
@@ -78,11 +104,16 @@ describe('Deterministic cost engine — model downgrade', () => {
       },
     });
 
-    const wl = result.workloads[0];
-    expect(wl.appliedLevers).toEqual(['model_downgrade']);
-    expect(wl.optimizedMonthlyCostUsd).toBeLessThan(wl.baselineMonthlyCostUsd);
-    expect(wl.alternatives.length).toBeGreaterThan(0);
-    expect(wl.alternatives.length).toBeLessThanOrEqual(3);
+    const condWl = conditionalResult.workloads[0];
+    expect(condWl.appliedLevers).toEqual([]);
+    expect(condWl.optimizedMonthlyCostUsd).toBe(condWl.baselineMonthlyCostUsd);
+    expect(condWl.monthlySavingsUsd).toBe(0);
+    expect(condWl.alternativeGroups.conditional.length).toBeGreaterThan(0);
+    expect(condWl.alternativeGroups.incompatible.length).toBeGreaterThan(0);
+    expect(condWl.conditionalEvaluation.requiresEvaluation).toBe(true);
+    expect(condWl.conditionalEvaluation.potentialAdditionalMonthlySavingsUsd).toBeGreaterThan(0);
+    expect(condWl.alternatives.length).toBeGreaterThan(0);
+    expect(condWl.alternatives.length).toBeLessThanOrEqual(3);
   });
 
   it('7. rejects incompatible models that fail quality or latency constraints', () => {
@@ -404,6 +435,9 @@ describe('Deterministic cost engine — combined optimizations & invariants', ()
   it('19-20. prevents double-counting across levers and ensures optimized cost is non-negative and <= baseline', () => {
     const workload: CostEngineWorkloadInput = {
       ...BASE_WORKLOAD,
+      provider: 'google',
+      modelName: 'gemini-3.5-flash-lite',
+      qualityRequirement: 'medium',
       batchEligible: true,
       cacheableInputPercentage: 60,
     };
@@ -602,7 +636,7 @@ describe('Deterministic cost engine — combined optimizations & invariants', ()
     );
   });
 
-  it('audits and mathematically reproduces the reported two-workload $1,445 -> $71.50 (95.05%) result from registry pricing', () => {
+  it('separates validated compatible savings from conditional $1,290/mo evaluation savings in the two-workload audit example', () => {
     const workloads: CostEngineWorkloadInput[] = [
       {
         id: 'audit-support',
@@ -639,15 +673,16 @@ describe('Deterministic cost engine — combined optimizations & invariants', ()
     const gemini35Lite = findPricingModel('google', 'gemini-3.5-flash-lite').model!;
     const gemini25Lite = findPricingModel('google', 'gemini-2.5-flash-lite').model!;
 
-    // Derive Workload 1 (Support) step-by-step from verified rates
+    // Derive Workload 1 (Support) — cross-provider/tier Haiku 5.5 is conditional (excluded from primary)
     const wl1Base =
       ((200_000 * 1500) / 1_000_000) * gpt4o.inputUsdPerMillionTokens +
       ((200_000 * 300) / 1_000_000) * gpt4o.outputUsdPerMillionTokens;
-    const wl1Downgraded =
+    const wl1ConditionalHaiku =
       ((200_000 * 1500) / 1_000_000) * haiku55.inputUsdPerMillionTokens +
       ((200_000 * 300) / 1_000_000) * haiku55.outputUsdPerMillionTokens;
+    const wl1ConditionalAdditionalSavings = wl1Base - wl1ConditionalHaiku;
 
-    // Derive Workload 2 (Nightly Summarizer) step-by-step from verified rates
+    // Derive Workload 2 (Nightly Summarizer) — same-provider same-tier Gemini 2.5 Flash-Lite is compatible
     const wl2Base =
       ((50_000 * 3000) / 1_000_000) * gemini35Lite.inputUsdPerMillionTokens +
       ((50_000 * 400) / 1_000_000) * gemini35Lite.outputUsdPerMillionTokens;
@@ -663,24 +698,36 @@ describe('Deterministic cost engine — combined optimizations & invariants', ()
       ((50_000 * 400) / 1_000_000) * gemini25Lite.batch!.outputUsdPerMillionTokens;
 
     const expectedTotalBase = wl1Base + wl2Base;
-    const expectedTotalOpt = wl1Downgraded + wl2Batched;
-    const expectedMonthlySavings = expectedTotalBase - expectedTotalOpt;
-    const expectedSavingsPct = Number(
-      ((expectedMonthlySavings / expectedTotalBase) * 100).toFixed(2),
+    const expectedPrimaryOpt = wl1Base + wl2Batched; // Conditional Haiku savings are NEVER included here
+    const expectedPrimarySavings = expectedTotalBase - expectedPrimaryOpt;
+    const expectedPotentialCombinedOpt = wl1ConditionalHaiku + wl2Batched;
+    const expectedCombinedPct = Number(
+      (((expectedTotalBase - expectedPotentialCombinedOpt) / expectedTotalBase) * 100).toFixed(2),
     );
 
     const analysis = analyzeWorkloadsCost({ workloads });
     const [supportRes, nightlyRes] = analysis.workloads;
 
-    // Workload 1: 40% of 1500 = 600 tokens < 1024 minimumCacheableTokens -> caching skipped; batch ineligible
+    // Support: uncertain cross-provider/tier switch excluded from primary savings, surfaced separately
     expect(supportRes.baselineMonthlyCostUsd).toBe(wl1Base);
-    expect(supportRes.optimizedMonthlyCostUsd).toBe(wl1Downgraded);
-    expect(supportRes.appliedLevers).toEqual(['model_downgrade']);
+    expect(supportRes.optimizedMonthlyCostUsd).toBe(wl1Base);
+    expect(supportRes.monthlySavingsUsd).toBe(0);
+    expect(supportRes.appliedLevers).toEqual([]);
+    expect(supportRes.alternativeGroups.compatible).toEqual([]);
+    expect(supportRes.alternativeGroups.conditional.length).toBeGreaterThan(0);
+    expect(supportRes.alternativeGroups.conditional[0].compatibility.isEstimateOnly).toBe(true);
+    expect(supportRes.conditionalEvaluation.requiresEvaluation).toBe(true);
+    expect(supportRes.conditionalEvaluation.potentialAdditionalMonthlySavingsUsd).toBe(
+      wl1ConditionalAdditionalSavings,
+    );
+    expect(supportRes.conditionalEvaluation.potentialOptimizedMonthlyCostWithEvalUsd).toBe(
+      wl1ConditionalHaiku,
+    );
     expect(supportRes.skippedLevers.find((s) => s.lever === 'prompt_caching')?.reason).toMatch(
       /minimum cacheable token threshold/i,
     );
 
-    // Workload 2: batch supersedes caching cleanly (no double counting)
+    // Nightly Summarizer: compatible optimizations contribute directly without conditional upside
     expect(nightlyRes.baselineMonthlyCostUsd).toBe(wl2Base);
     expect(nightlyRes.optimizedMonthlyCostUsd).toBe(wl2Batched);
     expect(nightlyRes.appliedLevers).toEqual([
@@ -696,12 +743,18 @@ describe('Deterministic cost engine — combined optimizations & invariants', ()
     expect(cachingStep.incrementalSavingsUsd + batchStep.incrementalSavingsUsd).toBe(
       wl2Downgraded - wl2Batched,
     );
+    expect(nightlyRes.conditionalEvaluation.requiresEvaluation).toBe(false);
 
-    // Aggregate verification matching reported audit example
+    // Totals: primary savings exclude conditional alternatives; potential savings are tracked separately
     expect(analysis.totals.baselineMonthlyCostUsd).toBe(expectedTotalBase);
-    expect(analysis.totals.optimizedMonthlyCostUsd).toBe(expectedTotalOpt);
-    expect(analysis.totals.monthlySavingsUsd).toBe(expectedMonthlySavings);
-    expect(analysis.totals.annualSavingsUsd).toBe(expectedMonthlySavings * 12);
-    expect(analysis.totals.savingsPercentage).toBe(expectedSavingsPct);
+    expect(analysis.totals.optimizedMonthlyCostUsd).toBe(expectedPrimaryOpt);
+    expect(analysis.totals.monthlySavingsUsd).toBe(expectedPrimarySavings);
+    expect(analysis.totals.annualSavingsUsd).toBe(expectedPrimarySavings * 12);
+    expect(analysis.totals.potentialAdditionalMonthlySavingsUsd).toBe(
+      wl1ConditionalAdditionalSavings,
+    );
+    expect(analysis.totals.potentialCombinedMonthlyCostUsd).toBe(expectedPotentialCombinedOpt);
+    expect(analysis.totals.potentialCombinedSavingsPercentage).toBe(expectedCombinedPct);
+    expect(analysis.suitabilityDisclaimer).toMatch(/not empirical guarantees/i);
   });
 });
