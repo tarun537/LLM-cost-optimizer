@@ -144,7 +144,7 @@ erDiagram
 - **HTTP Headers**: `helmet` sets secure HTTP response headers by default.
 - **CORS**: Restricted to `env.CLIENT_ORIGIN` via `cors`.
 - **Payload Limits**: JSON body size capped at `1mb`.
-- **Lead Capture & Privacy**: `POST /api/leads` uses `TRUST_PROXY` (default `false`), per-IP rate limiting (`429 LEADS_RATE_LIMIT_EXCEEDED`), strict Zod validation rejecting HTML angle brackets and extra properties, HTML escaping in email templates, DB-level unique email constraint against duplicates, and no public `GET /api/leads` endpoint. Live email delivery uses server-side `Resend` credentials (`EMAIL_API_KEY`) only.
+- **Lead Capture & Privacy**: `POST /api/leads` uses `TRUST_PROXY` (default `false`), per-IP rate limiting (`429 LEADS_RATE_LIMIT_EXCEEDED`), strict Zod validation rejecting HTML angle brackets and extra properties, HTML escaping in email templates, DB-level unique email constraint against duplicates, atomic PostgreSQL conditional `updateMany` retry claims (`EMAIL_RETRY_COOLDOWN_MS`, `EMAIL_MAX_ATTEMPTS`, `EMAIL_PENDING_GRACE_MS`) so concurrent duplicates cannot double-send or overwrite customer data, timeout-safe single attempt per claim, and no public `GET /api/leads` endpoint. Live email delivery uses server-side `Resend` credentials (`EMAIL_API_KEY`) only.
 - **Secret Isolation**: Backend credentials (`DATABASE_URL`, future LLM API keys) remain exclusively in `backend/.env` and are never prefixed with `VITE_`.
 - **Input Validation**: `zod` validates environment variables at startup and will validate all request payloads in upcoming phases.
 - **Error Sanitization**: Stack traces and internal error details are suppressed in `production` mode.

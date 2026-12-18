@@ -7,19 +7,19 @@
 
 ## Phase 7 Lead Capture & Transactional Email Tests (Implemented & Verified)
 
-| ID   | Suite               | Location                                                        | Description                                                                                                | Status            |
-| ---- | ------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------- |
-| B-16 | Transactional Email | `backend/tests/email.test.ts`                                   | 3 tests: HTML escaping, plain-text/HTML summary, non-guarantee disclaimer, retryable failure, unconfigured | Passing (Phase 7) |
-| B-17 | Lead Capture API    | `backend/tests/leads.test.ts`                                   | 7 tests: validation, DB save + email failure resilience, duplicates, 5x PG concurrency, 404/429, privacy   | Passing (Phase 7) |
-| F-10 | Lead Capture UI     | `frontend/src/components/dashboard/LeadCaptureSection.test.tsx` | 3 tests: Zod validation, unchecked consent default, loading/repeat-click prevention, success/429 states    | Passing (Phase 7) |
+| ID   | Suite               | Location                                                        | Description                                                                                                   | Status              |
+| ---- | ------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------- |
+| B-16 | Transactional Email | `backend/tests/email.test.ts`                                   | 4 tests: HTML escaping, plain-text/HTML summary, non-guarantee disclaimer, timeout non-retry, retryable test  | Passing (Phase 7.1) |
+| B-17 | Lead Capture API    | `backend/tests/leads.test.ts`                                   | 8 tests: validation, DB save + email failure, duplicates, atomic PG retry/cooldown/max/stale/5x concurrency   | Passing (Phase 7.1) |
+| F-10 | Lead Capture UI     | `frontend/src/components/dashboard/LeadCaptureSection.test.tsx` | 4 tests: Zod validation, unchecked consent default, loading/repeat-click prevention, sent/cooldown/429 states | Passing (Phase 7.1) |
 
 ## Phase 7 Lead Capture & Transactional Email Tests (Implemented & Verified)
 
-| ID   | Suite               | Location                                                        | Description                                                                                                | Status            |
-| ---- | ------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------- |
-| B-16 | Transactional Email | `backend/tests/email.test.ts`                                   | 3 tests: HTML escaping, plain-text/HTML summary, non-guarantee disclaimer, retryable failure, unconfigured | Passing (Phase 7) |
-| B-17 | Lead Capture API    | `backend/tests/leads.test.ts`                                   | 7 tests: validation, DB save + email failure resilience, duplicates, 5x PG concurrency, 404/429, privacy   | Passing (Phase 7) |
-| F-10 | Lead Capture UI     | `frontend/src/components/dashboard/LeadCaptureSection.test.tsx` | 3 tests: Zod validation, unchecked consent default, loading/repeat-click prevention, success/429 states    | Passing (Phase 7) |
+| ID   | Suite               | Location                                                        | Description                                                                                                   | Status              |
+| ---- | ------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------- |
+| B-16 | Transactional Email | `backend/tests/email.test.ts`                                   | 4 tests: HTML escaping, plain-text/HTML summary, non-guarantee disclaimer, timeout non-retry, retryable test  | Passing (Phase 7.1) |
+| B-17 | Lead Capture API    | `backend/tests/leads.test.ts`                                   | 8 tests: validation, DB save + email failure, duplicates, atomic PG retry/cooldown/max/stale/5x concurrency   | Passing (Phase 7.1) |
+| F-10 | Lead Capture UI     | `frontend/src/components/dashboard/LeadCaptureSection.test.tsx` | 4 tests: Zod validation, unchecked consent default, loading/repeat-click prevention, sent/cooldown/429 states | Passing (Phase 7.1) |
 
 ## Phase 6 Results Dashboard Tests (Implemented & Verified)
 

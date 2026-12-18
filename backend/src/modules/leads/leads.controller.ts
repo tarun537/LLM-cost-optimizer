@@ -18,6 +18,8 @@ export async function createLeadController(
       data: {
         received: result.received,
         duplicate: result.duplicate,
+        retryAttempted: result.retryAttempted,
+        retryUnavailableReason: result.retryUnavailableReason,
         emailStatus: result.emailStatus,
         ...(result.consentTimestamp ? { consentTimestamp: result.consentTimestamp } : {}),
         emailNote: result.emailNote,

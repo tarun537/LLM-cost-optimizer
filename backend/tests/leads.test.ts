@@ -18,9 +18,14 @@ const validPayload: CreateLeadInput = {
 };
 
 function createMockPrisma(options?: {
-  existingLead?: { id: string; emailStatus: 'pending' | 'sent' | 'failed' } | null;
+  existingLead?: {
+    id: string;
+    emailStatus: 'pending' | 'sent' | 'failed';
+    emailAttempts?: number;
+  } | null;
   analysis?: { id: string; resultSnapshot: unknown } | null;
   throwUniqueOnCreate?: boolean;
+  claimCount?: number;
 }) {
   const leadCreate = vi.fn().mockImplementation(async () => {
     if (options?.throwUniqueOnCreate) {
@@ -33,6 +38,7 @@ function createMockPrisma(options?: {
 
   const leadFindUnique = vi.fn().mockResolvedValue(options?.existingLead ?? null);
   const leadUpdate = vi.fn().mockResolvedValue({ id: 'lead-uuid-1' });
+  const leadUpdateMany = vi.fn().mockResolvedValue({ count: options?.claimCount ?? 0 });
   const analysisFindUnique = vi.fn().mockResolvedValue(options?.analysis ?? null);
 
   return {
@@ -41,12 +47,13 @@ function createMockPrisma(options?: {
         create: leadCreate,
         findUnique: leadFindUnique,
         update: leadUpdate,
+        updateMany: leadUpdateMany,
       },
       analysis: {
         findUnique: analysisFindUnique,
       },
     } as unknown as PrismaClient,
-    spies: { leadCreate, leadFindUnique, leadUpdate, analysisFindUnique },
+    spies: { leadCreate, leadFindUnique, leadUpdate, leadUpdateMany, analysisFindUnique },
   };
 }
 
@@ -69,7 +76,7 @@ describe('Leads service & API', () => {
     expect(spies.leadUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'lead-uuid-1' },
-        data: expect.objectContaining({ emailStatus: 'sent', emailAttempts: 1 }),
+        data: expect.objectContaining({ emailStatus: 'sent' }),
       }),
     );
     expect(result.received).toBe(true);
@@ -247,6 +254,198 @@ describe('Leads service & API', () => {
       expect(rows).toHaveLength(1);
     } finally {
       await prisma.lead.deleteMany({ where: { email: testEmail } });
+    }
+  });
+
+  it('retry policy (PostgreSQL): handles sent, active pending, cooldown, stale recovery, max attempts, failure, and concurrent retries atomically', async () => {
+    const prisma = getPrismaClient();
+    const baseEmail = `retry-pg-${Date.now()}`;
+    const emailsToClean: string[] = [];
+
+    const retryConfig = {
+      retryCooldownMs: 15 * 60 * 1000,
+      maxAttempts: 3,
+      emailTimeoutMs: 10_000,
+      pendingGraceMs: 30_000,
+    };
+
+    try {
+      // 1. Duplicate lead with sent status does not resend
+      const sentEmail = `${baseEmail}-sent@example.com`;
+      emailsToClean.push(sentEmail);
+      const sendOk = vi.fn().mockResolvedValue({ ok: true, messageId: 'ok-1', attempts: 1 });
+      await submitLead(
+        { ...validPayload, email: sentEmail },
+        { prisma, sendEmail: sendOk, retryConfig },
+      );
+      const dupSent = await submitLead(
+        { ...validPayload, email: sentEmail, name: 'Overwrite Attempt', company: 'Other Co' },
+        { prisma, sendEmail: sendOk, retryConfig },
+      );
+      expect(sendOk).toHaveBeenCalledTimes(1);
+      expect(dupSent.duplicate).toBe(true);
+      expect(dupSent.retryAttempted).toBe(false);
+      expect(dupSent.retryUnavailableReason).toBe('already_sent');
+      expect(dupSent.message).toMatch(
+        /already been received, and the confirmation email was sent/i,
+      );
+
+      // Verify existing customer info and consent were never overwritten
+      const storedSent = await prisma.lead.findUnique({ where: { email: sentEmail } });
+      expect(storedSent?.name).toBe(validPayload.name);
+      expect(storedSent?.company).toBe(validPayload.company);
+
+      // 2. Duplicate lead with active pending status does not resend
+      const activePendingEmail = `${baseEmail}-active-pending@example.com`;
+      emailsToClean.push(activePendingEmail);
+      await prisma.lead.create({
+        data: {
+          name: 'Pending User',
+          email: activePendingEmail,
+          company: 'Pending Co',
+          consentGranted: true,
+          consentText: 'consent',
+          consentTimestamp: new Date(),
+          emailStatus: 'pending',
+          emailAttempts: 1,
+          emailLastAttemptAt: new Date(),
+        },
+      });
+      const pendingSend = vi.fn();
+      const dupPending = await submitLead(
+        { ...validPayload, email: activePendingEmail },
+        { prisma, sendEmail: pendingSend, retryConfig },
+      );
+      expect(pendingSend).not.toHaveBeenCalled();
+      expect(dupPending.retryAttempted).toBe(false);
+      expect(dupPending.retryUnavailableReason).toBe('attempt_in_progress');
+      expect(dupPending.message).toMatch(/retried when available/i);
+
+      // 3 & 4 & 10 & 11. Failed lead inside cooldown does not resend; after cooldown retries (fail -> success)
+      const cooldownEmail = `${baseEmail}-cooldown@example.com`;
+      emailsToClean.push(cooldownEmail);
+      const t0 = new Date('2026-12-18T10:00:00.000Z');
+      const failSend = vi
+        .fn()
+        .mockResolvedValue({ ok: false, errorCode: 'RESEND_ERROR', retryable: false, attempts: 1 });
+      await submitLead(
+        { ...validPayload, email: cooldownEmail },
+        { prisma, sendEmail: failSend, now: () => t0, retryConfig },
+      );
+
+      // 5 minutes later -> inside 15-minute cooldown
+      const tInsideCooldown = new Date(t0.getTime() + 5 * 60 * 1000);
+      const blockedByCooldown = await submitLead(
+        { ...validPayload, email: cooldownEmail },
+        { prisma, sendEmail: failSend, now: () => tInsideCooldown, retryConfig },
+      );
+      expect(failSend).toHaveBeenCalledTimes(1);
+      expect(blockedByCooldown.retryAttempted).toBe(false);
+      expect(blockedByCooldown.retryUnavailableReason).toBe('cooldown_active');
+
+      // 16 minutes later -> after cooldown, attempt #2 fails
+      const tAfterCooldown1 = new Date(t0.getTime() + 16 * 60 * 1000);
+      const retryFail = await submitLead(
+        { ...validPayload, email: cooldownEmail },
+        { prisma, sendEmail: failSend, now: () => tAfterCooldown1, retryConfig },
+      );
+      expect(failSend).toHaveBeenCalledTimes(2);
+      expect(retryFail.retryAttempted).toBe(true);
+      expect(retryFail.emailStatus).toBe('failed');
+      expect(retryFail.message).toMatch(/could not be delivered yet/i);
+
+      // 32 minutes later -> after cooldown, attempt #3 succeeds
+      const tAfterCooldown2 = new Date(t0.getTime() + 32 * 60 * 1000);
+      const retryOk = await submitLead(
+        { ...validPayload, email: cooldownEmail },
+        { prisma, sendEmail: sendOk, now: () => tAfterCooldown2, retryConfig },
+      );
+      expect(retryOk.retryAttempted).toBe(true);
+      expect(retryOk.emailStatus).toBe('sent');
+      expect(retryOk.message).toMatch(/confirmation email has been sent/i);
+
+      // 5. Maximum attempt count (3) prevents another retry even after cooldown
+      const maxedEmail = `${baseEmail}-maxed@example.com`;
+      emailsToClean.push(maxedEmail);
+      await prisma.lead.create({
+        data: {
+          name: 'Maxed User',
+          email: maxedEmail,
+          company: 'Maxed Co',
+          consentGranted: true,
+          consentText: 'consent',
+          consentTimestamp: t0,
+          emailStatus: 'failed',
+          emailAttempts: 3,
+          emailLastAttemptAt: new Date(t0.getTime() - 60 * 60 * 1000),
+        },
+      });
+      const maxedSend = vi.fn();
+      const maxedRes = await submitLead(
+        { ...validPayload, email: maxedEmail },
+        { prisma, sendEmail: maxedSend, retryConfig },
+      );
+      expect(maxedSend).not.toHaveBeenCalled();
+      expect(maxedRes.retryAttempted).toBe(false);
+      expect(maxedRes.retryUnavailableReason).toBe('max_attempts_reached');
+
+      // 6. Concurrent duplicate requests after cooldown trigger at most ONE retry
+      const concurrentRetryEmail = `${baseEmail}-concurrent-retry@example.com`;
+      emailsToClean.push(concurrentRetryEmail);
+      await prisma.lead.create({
+        data: {
+          name: 'Concurrent Retry',
+          email: concurrentRetryEmail,
+          company: 'Concurrent Co',
+          consentGranted: true,
+          consentText: 'consent',
+          consentTimestamp: t0,
+          emailStatus: 'failed',
+          emailAttempts: 1,
+          emailLastAttemptAt: new Date(Date.now() - 20 * 60 * 1000),
+        },
+      });
+      const concurrentSend = vi.fn().mockImplementation(async () => {
+        await new Promise((r) => setTimeout(r, 30));
+        return { ok: true, messageId: 'conc-1', attempts: 1 };
+      });
+      const concResults = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          submitLead(
+            { ...validPayload, email: concurrentRetryEmail },
+            { prisma, sendEmail: concurrentSend, retryConfig },
+          ),
+        ),
+      );
+      expect(concurrentSend).toHaveBeenCalledTimes(1);
+      expect(concResults.filter((r) => r.retryAttempted).length).toBe(1);
+
+      // 7. Stale pending lead past timeout + grace period can be recovered safely
+      const stalePendingEmail = `${baseEmail}-stale-pending@example.com`;
+      emailsToClean.push(stalePendingEmail);
+      await prisma.lead.create({
+        data: {
+          name: 'Stale Pending',
+          email: stalePendingEmail,
+          company: 'Stale Co',
+          consentGranted: true,
+          consentText: 'consent',
+          consentTimestamp: t0,
+          emailStatus: 'pending',
+          emailAttempts: 1,
+          emailLastAttemptAt: new Date(Date.now() - 60_000), // > 10s + 30s grace
+        },
+      });
+      const recoverySend = vi.fn().mockResolvedValue({ ok: true, messageId: 'rec-1', attempts: 1 });
+      const recovered = await submitLead(
+        { ...validPayload, email: stalePendingEmail },
+        { prisma, sendEmail: recoverySend, retryConfig },
+      );
+      expect(recoverySend).toHaveBeenCalledTimes(1);
+      expect(recovered.retryAttempted).toBe(true);
+      expect(recovered.emailStatus).toBe('sent');
+    } finally {
+      await prisma.lead.deleteMany({ where: { email: { in: emailsToClean } } });
     }
   });
 });

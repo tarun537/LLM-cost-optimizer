@@ -81,7 +81,7 @@ export function LeadCaptureSection() {
             <div
               role="status"
               className={
-                submitSuccess.data.emailStatus === 'failed'
+                submitSuccess.data.emailStatus !== 'sent'
                   ? 'rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-1'
                   : 'rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 space-y-1'
               }

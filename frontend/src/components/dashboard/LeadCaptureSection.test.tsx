@@ -136,4 +136,31 @@ describe('LeadCaptureSection', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/too many lead submissions/i);
   });
+
+  it('displays non-misleading warning confirmation when email delivery is on cooldown or failed', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(leadService, 'submitLeadInquiry').mockResolvedValueOnce({
+      message: 'Your inquiry is saved. Email delivery will be retried when available.',
+      data: {
+        received: true,
+        duplicate: true,
+        retryAttempted: false,
+        retryUnavailableReason: 'cooldown_active',
+        emailStatus: 'failed',
+        emailNote: 'No duplicate record was created.',
+      },
+    });
+
+    render(<LeadCaptureSection />);
+
+    await user.type(screen.getByLabelText(/full name/i), 'Alice Rivera');
+    await user.type(screen.getByLabelText(/^work email/i), 'alice@acme.com');
+    await user.type(screen.getByLabelText(/company name/i), 'Acme Corp');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: /request cost optimization follow-up/i }));
+
+    const statusBanner = await screen.findByRole('status');
+    expect(statusBanner.textContent).toMatch(/email delivery will be retried when available/i);
+    expect(statusBanner.className).toContain('bg-amber-50');
+  });
 });

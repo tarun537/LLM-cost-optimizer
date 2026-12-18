@@ -57,6 +57,9 @@ const rawEnvSchema = z
     EMAIL_FROM_ADDRESS: z.string().trim().email().optional(),
     EMAIL_FROM_NAME: z.string().trim().min(1).max(80).default('Meterline'),
     EMAIL_TIMEOUT_MS: z.coerce.number().int().positive().max(30000).default(10000),
+    EMAIL_RETRY_COOLDOWN_MS: z.coerce.number().int().min(0).max(86400000).default(900000),
+    EMAIL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+    EMAIL_PENDING_GRACE_MS: z.coerce.number().int().min(0).max(300000).default(30000),
     APP_URL: z.string().trim().url().default('http://localhost:5173'),
   })
   .superRefine((data, ctx) => {
@@ -92,6 +95,9 @@ export interface BackendEnv {
   EMAIL_FROM_ADDRESS?: string;
   EMAIL_FROM_NAME: string;
   EMAIL_TIMEOUT_MS: number;
+  EMAIL_RETRY_COOLDOWN_MS: number;
+  EMAIL_MAX_ATTEMPTS: number;
+  EMAIL_PENDING_GRACE_MS: number;
   APP_URL: string;
 }
 

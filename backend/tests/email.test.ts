@@ -53,6 +53,32 @@ describe('Transactional email templates & service', () => {
     expect(result).toEqual({ ok: true, messageId: 'msg-123', attempts: 2 });
   });
 
+  it('does not immediately retry on ambiguous EMAIL_TIMEOUT by default', async () => {
+    const sendMock = vi
+      .fn<TransactionalEmailProvider['send']>()
+      .mockResolvedValueOnce({ ok: false, errorCode: 'EMAIL_TIMEOUT', retryable: false });
+
+    const result = await sendLeadConfirmationEmail(
+      {
+        toEmail: 'alice@acme.com',
+        recipientName: 'Alice',
+        companyName: 'Acme',
+      },
+      {
+        provider: { name: 'mock', send: sendMock },
+        fromHeader: 'Meterline <noreply@example.com>',
+      },
+    );
+
+    expect(sendMock).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({
+      ok: false,
+      errorCode: 'EMAIL_TIMEOUT',
+      retryable: false,
+      attempts: 1,
+    });
+  });
+
   it('returns EMAIL_NOT_CONFIGURED safely when provider is null', async () => {
     const result = await sendLeadConfirmationEmail(
       {

@@ -54,7 +54,8 @@ export async function sendLeadConfirmationEmail(
   }
 
   const { subject, html, text } = buildLeadConfirmationEmail(params);
-  const maxAttempts = Math.max(1, Math.min(options?.maxAttempts ?? 2, 3));
+  // Default to 1 attempt per atomic claim so retries are controlled & cooldown-gated in PostgreSQL.
+  const maxAttempts = Math.max(1, Math.min(options?.maxAttempts ?? 1, 3));
 
   let lastErrorCode = 'EMAIL_SEND_FAILED';
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {

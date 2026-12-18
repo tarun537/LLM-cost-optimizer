@@ -57,7 +57,8 @@ export class ResendEmailProvider implements TransactionalEmailProvider {
       return {
         ok: false,
         errorCode: isTimeout ? 'EMAIL_TIMEOUT' : 'EMAIL_NETWORK_ERROR',
-        retryable: true,
+        // Do not immediately auto-retry ambiguous timeouts; provider may have accepted the request.
+        retryable: !isTimeout,
       };
     } finally {
       if (timeoutHandle !== undefined) {

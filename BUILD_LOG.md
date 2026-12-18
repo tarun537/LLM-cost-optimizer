@@ -144,6 +144,10 @@
   - Implemented `backend/src/modules/leads/` (`POST /api/leads`, strict Zod validation, `404 ANALYSIS_NOT_FOUND` verification, `P2002` duplicate protection without overwriting or leaking PII, independent DB save vs. email delivery, `TRUST_PROXY` + per-IP rate limiting)
   - Integrated `LeadCaptureSection.tsx` on `ResultsDashboardPage.tsx` with React Hook Form + Zod
   - Added `email.test.ts` (3 tests), `leads.test.ts` (7 tests including live PostgreSQL concurrency), and `LeadCaptureSection.test.tsx` (3 tests) — total 100 backend + 31 frontend = 131 tests
+  - **Phase 7.1 Safe Retry Handling (`2026-12-18`):**
+    - Replaced in-request multi-attempt auto-retry on `EMAIL_TIMEOUT` with 1 attempt per atomic PostgreSQL claim (`EMAIL_RETRY_COOLDOWN_MS=900000`, `EMAIL_MAX_ATTEMPTS=3`, `EMAIL_PENDING_GRACE_MS=30000`)
+    - Implemented atomic conditional `prisma.lead.updateMany` claim in `leads.service.ts` so `sent` and active `pending` leads never resend, `failed` leads respect 15-minute cooldown, stale `pending` leads recover safely, and concurrent duplicate submissions trigger at most 1 retry without overwriting customer/consent data
+    - Expanded tests to 102 backend + 32 frontend = 134 total passing
 - **Limitations:**
   - Live Resend API delivery was not executed (no production sender domain or Resend API key configured in test environment; Resend is mocked in automated tests and `EMAIL_PROVIDER=none` in `.env.example`)
   - Disposable email domain blocking was intentionally omitted rather than using a fragile homemade domain blacklist
