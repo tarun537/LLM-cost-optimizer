@@ -3,7 +3,8 @@
 ## Assignment Requirement
 
 - **Minimum Required Tests:** At least **8 automated tests** covering core calculation logic, validation, API contracts, and frontend service/UI behavior.
-- **Policy:** Mark tests as `Pending` until actually implemented and verified.
+- **Current Verified Totals:** **152 passing tests** (**116 backend** across 15 files + **36 frontend** across 11 files), `0` failed, `0` skipped.
+- **Policy:** Test counts and pass/fail statuses reflect actual Vitest + Supertest runs against the current codebase and PostgreSQL `llm_optimizer`.
 
 ## Phase 9 Security, Observability & Hardening Tests (Implemented & Verified)
 
@@ -78,16 +79,16 @@
 
 ## Minimum 8 Core Domain & Integration Tests (Upcoming Phases)
 
-| ID   | Area              | Planned Test Case                                                        | Target Phase | Status                                                 |
-| ---- | ----------------- | ------------------------------------------------------------------------ | ------------ | ------------------------------------------------------ |
-| T-01 | Cost Engine       | Accurate monthly token cost calculation (input + output + cached tokens) | Phase 2/3    | Passing (`costEngine.test.ts`)                         |
-| T-02 | Cost Engine       | Cross-provider model comparison & savings delta calculation              | Phase 2/3    | Passing (`costEngine.test.ts`)                         |
-| T-03 | Cost Engine       | Edge cases: zero volume, high context window, batch discount handling    | Phase 2/3    | Passing (`costEngine.test.ts`)                         |
-| T-04 | Validation        | Zod schema rejects negative token counts or invalid provider/model IDs   | Phase 3      | Passing (`workloadSchema.test.ts`, `aiIntake.test.ts`) |
-| T-05 | AI Intake         | Structured workload extraction parses natural language into valid schema | Phase 4      | Passing (`aiIntake.test.ts`, mocked LLM)               |
-| T-06 | AI Intake         | Malformed or partial AI intake output triggers validation fallback       | Phase 4      | Passing (`aiIntake.test.ts`, `422` & null defaults)    |
-| T-07 | API / Persistence | Creating and retrieving workload analysis records via API + Prisma       | Phase 3      | Pending                                                |
-| T-08 | Reports / Leads   | Report export & lead capture endpoint validation and persistence         | Phase 5      | Pending                                                |
+| ID   | Area              | Planned Test Case                                                        | Target Phase | Status                                                                      |
+| ---- | ----------------- | ------------------------------------------------------------------------ | ------------ | --------------------------------------------------------------------------- |
+| T-01 | Cost Engine       | Accurate monthly token cost calculation (input + output + cached tokens) | Phase 2/3    | Passing (`costEngine.test.ts`)                                              |
+| T-02 | Cost Engine       | Cross-provider model comparison & savings delta calculation              | Phase 2/3    | Passing (`costEngine.test.ts`)                                              |
+| T-03 | Cost Engine       | Edge cases: zero volume, high context window, batch discount handling    | Phase 2/3    | Passing (`costEngine.test.ts`)                                              |
+| T-04 | Validation        | Zod schema rejects negative token counts or invalid provider/model IDs   | Phase 3      | Passing (`workloadSchema.test.ts`, `aiIntake.test.ts`)                      |
+| T-05 | AI Intake         | Structured workload extraction parses natural language into valid schema | Phase 4      | Passing (`aiIntake.test.ts`, mocked LLM)                                    |
+| T-06 | AI Intake         | Malformed or partial AI intake output triggers validation fallback       | Phase 4      | Passing (`aiIntake.test.ts`, `422` & null defaults)                         |
+| T-07 | API / Persistence | Creating and retrieving workload analysis records via API + Prisma       | Phase 3 / 8  | Passing (`costEngine.controller.ts` + `reports.test.ts` + `leads.test.ts`)  |
+| T-08 | Reports / Leads   | Report export & lead capture endpoint validation and persistence         | Phase 7 / 8  | Passing (`leads.test.ts`, `reports.test.ts`, `LeadCaptureSection.test.tsx`) |
 
 ## Verification Commands
 

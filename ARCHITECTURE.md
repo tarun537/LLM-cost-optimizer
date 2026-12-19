@@ -2,34 +2,39 @@
 
 ## 1. Architecture Overview
 
-**LLM Cost Optimizer** is structured as a modular npm-workspaces monorepo with two decoupled TypeScript applications:
+**Meterline (LLM Cost Optimizer)** is structured as a modular npm-workspaces monorepo with two decoupled TypeScript applications:
 
-- **`frontend/`**: Single-page application built with React, Vite, Tailwind CSS, React Router, and Axios.
-- **`backend/`**: REST API built with Express, Zod, Helmet, CORS, Morgan, and Prisma ORM targeting PostgreSQL.
-
-Phase 1 establishes the application skeleton, routing conventions, centralized configuration, error handling, and health-check connectivity without implementing Phase 2+ business logic prematurely.
+- **`frontend/`**: Single-page application built with React 19, Vite, Tailwind CSS, React Router (lazy-loaded feature routes), React Hook Form, Zod, and Axios, with `vercel.json` SPA rewrites.
+- **`backend/`**: REST API built with Express, Zod, Helmet, CORS allowlist, `X-Request-Id` correlation middleware, Morgan, per-IP rate limiters, and Prisma ORM targeting PostgreSQL (`Analysis`, `PublicReport`, `Workload`, `Lead`, `AiDailyUsage`).
 
 ## 2. System Architecture Diagram
 
 ```mermaid
 flowchart LR
-  User["User Browser"] -->|"HTTPS / Static Assets"| FE["Frontend (React + Vite + TS)"]
+  User["User Browser / Crawler"] -->|"HTTPS / Static SPA"| FE["Frontend (React + Vite + TS)"]
   FE -->|"Axios REST JSON (VITE_API_BASE_URL)"| API["Backend API (Express + TS)"]
+  User -->|"GET /report/:token (OG HTML)"| API
 
   subgraph Backend["Backend Modular Architecture"]
-    API --> MW["Middleware (Helmet, CORS, Morgan, Error Handler)"]
+    API --> MW["Middleware (RequestId, Helmet, CORS, Morgan, RateLimit, ErrorHandler)"]
     MW --> Routes["API Router (/api)"]
     Routes --> Health["GET /api/health & /ready"]
-    Routes --> AiIntake["POST /api/ai-intake/extract (Phase 4)"]
-    Routes --> Pricing["GET /api/pricing (Phase 5)"]
-    Routes --> CostEngine["POST /api/cost-engine/analyze (Phase 5)"]
-    Routes --> Modules["Future Modules: workload, reports, leads"]
+    Routes --> AiIntake["POST /api/ai-intake/extract"]
+    Routes --> Pricing["GET /api/pricing"]
+    Routes --> CostEngine["POST /api/cost-engine/analyze"]
+    Routes --> Leads["POST /api/leads"]
+    Routes --> Reports["/api/reports/* & /report/:token"]
+    Routes --> Future["501 Placeholder: /api/workloads"]
     AiIntake --> Provider["LlmExtractionProvider (Gemini / OpenAI SDKs)"]
     AiIntake --> PricingReg["Unified Pricing Registry"]
     CostEngine --> PricingReg
     Pricing --> PricingReg
+    Leads --> EmailSvc["ResendEmailProvider"]
+    Reports --> OgImg["@resvg/resvg-js (1200x630 PNG)"]
     AiIntake --> Prisma["Prisma ORM (Lazy Client)"]
-    Modules --> Prisma
+    CostEngine --> Prisma
+    Leads --> Prisma
+    Reports --> Prisma
   end
 
   Prisma -->|"PostgreSQL Wire Protocol"| DB[("PostgreSQL Database")]
@@ -39,12 +44,11 @@ flowchart LR
 
 ### Frontend (`frontend/src/`)
 
-- **`layouts/` & `pages/`**: Page shells (`AppLayout`), routing targets (`LandingPage`, `NotFoundPage`).
-- **`components/`**: Reusable UI primitives (`components/ui/*` prepared for shadcn/ui) and shared status/navigation components.
-- **`services/`**: Centralized Axios instance (`apiClient.ts`) and typed endpoint modules (`healthService.ts`).
-- **`hooks/`**: React state wrappers around API services (`useApiHealth.ts`).
-- **`utils/`**: Environment parsing (`env.ts`) and Tailwind class merging (`cn.ts`).
-- **`features/` & `types/`**: Reserved for upcoming domain features and shared TypeScript contracts.
+- **`layouts/` & `pages/`**: Shared `AppLayout`, eager `LandingPage`, and lazy-loaded `WorkloadsPage`, `WorkloadReviewPage`, `ResultsDashboardPage`, `PublicReportPage` (`/report/:token`), and `NotFoundPage`.
+- **`components/`**: Reusable UI primitives (`components/ui/*`), `workloads/*` (manual editor + `AiWorkloadIntake`), and `dashboard/*` (`FinancialSummarySection`, `ConditionalSavingsSection`, `DashboardChartsSection`, `WorkloadBreakdownSection`, `AssumptionsSection`, `LeadCaptureSection`, `ShareReportSection`).
+- **`services/`**: Centralized Axios instance (`apiClient.ts`) and typed endpoint modules (`healthService.ts`, `aiIntakeService.ts`, `costEngineService.ts`, `leadService.ts`, `reportService.ts`, `workloadStorage.ts`).
+- **`hooks/` & `features/`**: `useApiHealth`, `useWorkloads`, `WorkloadContext`, `chartData.ts`, `leadSchema.ts`, and `workloadSchema.ts`.
+- **`utils/` & `types/`**: Environment parsing (`env.ts`), `cn.ts`, `workloadOptions.ts`, and shared TypeScript contracts.
 
 ### Backend (`backend/src/`)
 
@@ -54,14 +58,12 @@ flowchart LR
 - **`modules/`**: Domain boundaries prepared for `workload`, `ai-intake`, `pricing`, `cost-engine`, `reports`, and `leads`.
 - **`middleware/` & `utils/`**: Uniform 404/error serialization (`AppError`, `errorHandler`, `notFoundHandler`).
 
-## 4. Data Flow (Phase 1)
+## 4. End-to-End Request & Data Flow
 
-1. The browser loads the React application.
-2. `LandingPage` invokes `useApiHealth()`, which calls `fetchApiHealth()` via `apiClient`.
-3. `apiClient` sends `GET ${VITE_API_BASE_URL}/health` to the Express backend.
-4. The backend validates middleware rules (CORS, Helmet, JSON parser) and executes `health.controller.ts`.
-5. The API returns `{ success: true, message: "LLM Cost Optimizer API is running", timestamp }` with HTTP `200`.
-6. The frontend renders an `API connected` or `API unavailable` badge with loading and retry states.
+1. **Health & Readiness:** `LandingPage` calls `GET /api/health` on load; `GET /api/health/ready` checks PostgreSQL connectivity via Prisma.
+2. **Workload Intake (`/workloads`):** Users enter workloads manually (persisted in `localStorage`) or via `POST /api/ai-intake/extract`, which reserves worst-case cost in `AiDailyUsage`, calls Gemini/OpenAI with strict JSON schema output, validates with Zod, and reconciles actual usage.
+3. **Deterministic Cost Analysis (`/workloads/review` -> `/results`):** `POST /api/cost-engine/analyze` computes `BigInt` pico-dollar costs across 5 optimization levers using `PRICING_REGISTRY`, separates compatible vs. conditional (`uncertain_needs_eval`) savings, persists `Analysis` + `Workload` with SHA-256 `ownerTokenHash`, and returns `analysisId` + `ownerToken` once.
+4. **Lead Capture & Public Sharing:** `POST /api/leads` persists consent-tracked leads and sends Resend confirmation emails with atomic retry claims. `POST /api/reports` creates a 32-byte CSPRNG share token (stored as SHA-256 `tokenHash` in `PublicReport`) serving sanitized `PublicReportDto` JSON, Open Graph HTML (`/report/:token`), and `1200×630` PNG images.
 
 ## 5. Database Strategy & Model Relationships
 
@@ -89,15 +91,29 @@ flowchart LR
 erDiagram
   Analysis ||--o{ Workload : "contains (Cascade)"
   Analysis ||--o{ Lead : "associated with (SetNull)"
+  Analysis ||--o{ PublicReport : "shared via (Cascade)"
 
   Analysis {
     string id PK
     string publicId UK
+    string ownerTokenHash
     json inputSnapshot
     json resultSnapshot
     datetime createdAt
     datetime updatedAt
     datetime expiresAt
+  }
+
+  AiDailyUsage {
+    string id PK
+    string usageDateUtc UK
+    decimal totalSpentUsd
+    decimal reservedUsd
+    int requestCount
+    int inputTokens
+    int outputTokens
+    datetime createdAt
+    datetime updatedAt
   }
 
   Workload {
@@ -176,3 +192,9 @@ erDiagram
 - **Stateless API**: Express carries no in-memory session state, enabling horizontal scaling behind a load balancer.
 - **Module Isolation**: Domain logic under `backend/src/modules/` can later be extracted into background workers (e.g., report generation or async AI intake) without rewriting HTTP boundaries.
 - **Connection Pooling**: Prisma can be paired with PgBouncer or Prisma Accelerate when concurrent database traffic scales.
+
+## 9. CI/CD Pipeline (`.github/workflows/ci.yml`)
+
+- Runs on pushes and pull requests to `main` with `permissions: contents: read`.
+- Provisions a `postgres:16-alpine` service container with healthcheck and non-production CI environment variables.
+- Executes `npm ci`, `prisma:generate`, `prisma:validate`, `prisma:migrate:deploy`, `format:check`, `lint`, `typecheck`, backend Vitest suite, frontend Vitest suite, and production builds (`npm run build`).

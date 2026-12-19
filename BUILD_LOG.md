@@ -6,30 +6,39 @@
 
 ## Day 1 — Project Foundation (Phase 1)
 
-- **Date:** `[YYYY-MM-DD]`
-- **Status:** `[ ] Pending / [ ] In Progress / [ ] Completed`
-- **Hours Spent:** `[TBD]`
+- **Date:** `2026-12-17`
+- **Status:** `[x] Completed`
+- **Hours Spent:** `Not tracked`
 - **Planned Scope:**
   - Monorepo setup (`frontend/`, `backend/`, root `package.json`)
   - Frontend & backend foundation, health check, Prisma preparation, CI, and documentation templates
 - **Actual Work Completed:**
-  - `[Record actual tasks completed and verified here]`
+  - Initialized npm workspaces monorepo (`frontend/` with React + Vite + TypeScript + Tailwind CSS + React Router + Axios; `backend/` with Express + TypeScript + Zod + Helmet + CORS + Morgan + Prisma)
+  - Implemented `GET /api/health`, `AppLayout`, `LandingPage`, `NotFoundPage`, `ApiStatusBadge`, ESLint, Prettier, Vitest, and initial `.github/workflows/ci.yml`
+  - Created all 13 root assignment documentation templates and `.env.example` files
 - **Decisions & Tradeoffs:**
-  - `[Record key architectural decisions]`
+  - Separated `app.ts` and `server.ts` so Supertest integration tests run without binding a network port
+  - Prepared lazy Prisma initialization so `/api/health` works without a live database
 - **Blockers / Open Questions:**
-  - `[Record any blockers encountered]`
+  - None; business schema and domain modules deferred to Phases 2–8
 
 ---
 
-## Day 2 — `[Pending]`
+## Day 2 — Frontend UI & Workload Input System (Phase 2)
 
-- **Date:** `[YYYY-MM-DD]`
-- **Status:** `[ ] Pending`
-- **Hours Spent:** `[TBD]`
-- **Planned Scope:** `[TBD]`
-- **Actual Work Completed:** `[Pending]`
-- **Decisions & Tradeoffs:** `[Pending]`
-- **Blockers / Open Questions:** `[Pending]`
+- **Date:** `2026-12-17`
+- **Status:** `[x] Completed`
+- **Hours Spent:** `Not tracked`
+- **Planned Scope:**
+  - Complete landing page, multi-workload input form, Zod validation, `localStorage` persistence, and workload review page
+- **Actual Work Completed:**
+  - Built `LandingPage.tsx` (`"Stop Overpaying for Your AI Workloads."`), `/workloads` (`WorkloadsPage.tsx`, `WorkloadCard.tsx`, `WorkloadForm.tsx`), and `/workloads/review` (`WorkloadReviewPage.tsx`)
+  - Implemented `WorkloadContext`, `workloadSchema.ts` (Zod validation), and versioned `workloadStorage.ts` (`localStorage` persistence with malformed-data recovery)
+  - Added reusable UI primitives (`Button`, `Card`, `Badge`, `ConfirmDialog`, `EmptyState`, `FormField`, `PageHeader`, `LoadingState`) and frontend unit/UI tests
+- **Decisions & Tradeoffs:**
+  - Used React Context + `localStorage` instead of Redux to keep client state lightweight and persistent across navigation
+- **Blockers / Open Questions:**
+  - Cost calculation deferred to Phase 5 deterministic backend engine
 
 ---
 
@@ -37,7 +46,7 @@
 
 - **Date:** `2026-12-17`
 - **Status:** `[x] Completed`
-- **Hours Spent:** `[Recorded in project tracking]`
+- **Hours Spent:** `Not tracked`
 - **Planned Scope:**
   - PostgreSQL + Prisma schema (`Analysis`, `Workload`, `Lead`), initial migration SQL, and graceful Prisma lifecycle
   - Backend environment validation (`parseEnv`), request validation middleware (`validateRequest`), `GET /api/health/ready`, and unit/integration tests
@@ -50,7 +59,7 @@
   - Kept `DATABASE_URL` optional in `development`/`test` while requiring it in `production` so stateless `/api/health` and mocked tests run cleanly without a live PostgreSQL server
   - Generated offline initial migration SQL via `prisma migrate diff` because no local PostgreSQL daemon was running on port 5432
 - **Blockers / Open Questions:**
-  - Local PostgreSQL service was not running during Phase 3 verification (`pg_isready`: no response on port 5432), so `prisma migrate deploy` against a live database remains to be executed once PostgreSQL is started
+  - Local PostgreSQL service was not running during Phase 3 verification (`pg_isready`: no response on port 5432); **subsequently resolved in Phase 4** when PostgreSQL `llm_optimizer` was started and all migrations (`20261217000000_init` through `20261218101200_add_public_reports`) were applied and verified.
 
 ---
 
@@ -58,7 +67,7 @@
 
 - **Date:** `2026-12-17`
 - **Status:** `[x] Completed`
-- **Hours Spent:** `[Recorded in project tracking]`
+- **Hours Spent:** `Not tracked`
 - **Planned Scope:**
   - OpenAI backend integration (`POST /api/ai-intake/extract`) with structured JSON output and strict Zod validation
   - PostgreSQL-backed `$5/day` UTC budget reservation/reconciliation (`AiDailyUsage`), per-IP rate limiting, and frontend AI intake + editable confirmation flow
@@ -80,7 +89,7 @@
 
 - **Date:** `2026-12-18`
 - **Status:** `[x] Completed`
-- **Hours Spent:** `[Recorded in project tracking]`
+- **Hours Spent:** `Not tracked`
 - **Planned Scope:**
   - Unified verified pricing registry (`backend/src/modules/pricing/`) shared with Phase 4 budget accounting
   - Deterministic cost calculation engine (`backend/src/modules/cost-engine/`) implementing baseline cost, 5 optimization levers, non-double-counting pipeline, and up to 3 compatible alternatives
@@ -113,7 +122,7 @@
 
 - **Date:** `2026-12-18`
 - **Status:** `[x] Completed`
-- **Hours Spent:** `[Recorded in project tracking]`
+- **Hours Spent:** `Not tracked`
 - **Planned Scope:**
   - Results Dashboard route (`/results`), shared `WorkloadContext` analysis state, pure chart data helpers, modular dashboard sections, and comprehensive frontend tests
 - **Actual Work Completed:**
