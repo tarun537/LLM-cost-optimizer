@@ -5,6 +5,57 @@ dotenv.config();
 
 export const MAX_HARD_DAILY_BUDGET_USD = 5;
 
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0.0.0.0']);
+
+function parseHttpUrl(raw: string): URL | null {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function isLocalDevelopmentUrl(url: URL): boolean {
+  const host = url.hostname.toLowerCase();
+  return (
+    LOCAL_HOSTNAMES.has(host) ||
+    host.startsWith('127.') ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local')
+  );
+}
+
+const httpUrlSchema = z
+  .string()
+  .trim()
+  .refine((val) => parseHttpUrl(val) !== null, {
+    message: 'Must be a valid http:// or https:// URL',
+  });
+
+const clientOriginSchema = z
+  .string()
+  .trim()
+  .min(1, 'CLIENT_ORIGIN cannot be empty')
+  .refine((val) => !val.split(',').some((o) => o.trim() === '*'), {
+    message: 'CLIENT_ORIGIN cannot contain wildcard "*" when credentials are enabled',
+  })
+  .refine(
+    (val) => {
+      const origins = val
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean);
+      return origins.length > 0 && origins.every((origin) => parseHttpUrl(origin) !== null);
+    },
+    {
+      message: 'CLIENT_ORIGIN must contain valid comma-separated http:// or https:// origins',
+    },
+  );
+
 const databaseUrlSchema = z
   .string()
   .trim()
@@ -18,14 +69,7 @@ const rawEnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().max(65535).default(4000),
-    CLIENT_ORIGIN: z
-      .string()
-      .trim()
-      .min(1)
-      .default('http://localhost:5173')
-      .refine((val) => !val.split(',').some((o) => o.trim() === '*'), {
-        message: 'CLIENT_ORIGIN cannot contain wildcard "*" when credentials are enabled',
-      }),
+    CLIENT_ORIGIN: clientOriginSchema.optional(),
     JSON_BODY_LIMIT: z.string().trim().min(1).default('1mb'),
     DATABASE_URL: databaseUrlSchema.optional(),
     LLM_PROVIDER: z.string().trim().toLowerCase().min(1).default('gemini'),
@@ -67,8 +111,8 @@ const rawEnvSchema = z
     EMAIL_RETRY_COOLDOWN_MS: z.coerce.number().int().min(0).max(86400000).default(900000),
     EMAIL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
     EMAIL_PENDING_GRACE_MS: z.coerce.number().int().min(0).max(300000).default(30000),
-    APP_URL: z.string().trim().url().default('http://localhost:5173'),
-    BACKEND_PUBLIC_URL: z.string().trim().url().default('http://localhost:4000'),
+    APP_URL: httpUrlSchema.optional(),
+    BACKEND_PUBLIC_URL: httpUrlSchema.optional(),
     PUBLIC_REPORT_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
     PUBLIC_REPORT_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(60),
     PUBLIC_REPORT_DEFAULT_EXPIRES_DAYS: z.coerce.number().int().min(1).max(365).default(30),
@@ -83,6 +127,64 @@ const rawEnvSchema = z
         path: ['DATABASE_URL'],
         message: 'DATABASE_URL is required in production mode',
       });
+    }
+    if (data.NODE_ENV === 'production') {
+      if (!data.CLIENT_ORIGIN) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['CLIENT_ORIGIN'],
+          message: 'CLIENT_ORIGIN is required in production mode',
+        });
+      } else {
+        const origins = data.CLIENT_ORIGIN.split(',')
+          .map((o) => o.trim())
+          .filter(Boolean);
+        for (const origin of origins) {
+          const parsedOrigin = parseHttpUrl(origin);
+          if (parsedOrigin && isLocalDevelopmentUrl(parsedOrigin)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['CLIENT_ORIGIN'],
+              message: 'CLIENT_ORIGIN cannot contain localhost or loopback URLs in production mode',
+            });
+            break;
+          }
+        }
+      }
+
+      if (!data.APP_URL) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['APP_URL'],
+          message: 'APP_URL is required in production mode',
+        });
+      } else {
+        const parsedAppUrl = parseHttpUrl(data.APP_URL);
+        if (parsedAppUrl && isLocalDevelopmentUrl(parsedAppUrl)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['APP_URL'],
+            message: 'APP_URL cannot be a localhost or loopback URL in production mode',
+          });
+        }
+      }
+
+      if (!data.BACKEND_PUBLIC_URL) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['BACKEND_PUBLIC_URL'],
+          message: 'BACKEND_PUBLIC_URL is required in production mode',
+        });
+      } else {
+        const parsedBackendUrl = parseHttpUrl(data.BACKEND_PUBLIC_URL);
+        if (parsedBackendUrl && isLocalDevelopmentUrl(parsedBackendUrl)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['BACKEND_PUBLIC_URL'],
+            message: 'BACKEND_PUBLIC_URL cannot be a localhost or loopback URL in production mode',
+          });
+        }
+      }
     }
     if (
       data.NODE_ENV === 'production' &&
@@ -155,6 +257,8 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): BackendEnv
   }
 
   const resolvedOrigin = parsed.data.CLIENT_ORIGIN ?? 'http://localhost:5173';
+  const resolvedAppUrl = parsed.data.APP_URL ?? 'http://localhost:5173';
+  const resolvedBackendPublicUrl = parsed.data.BACKEND_PUBLIC_URL ?? 'http://localhost:4000';
   const clientOrigins = resolvedOrigin
     .split(',')
     .map((origin) => origin.trim())
@@ -163,6 +267,8 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): BackendEnv
   return {
     ...parsed.data,
     CLIENT_ORIGIN: resolvedOrigin,
+    APP_URL: resolvedAppUrl,
+    BACKEND_PUBLIC_URL: resolvedBackendPublicUrl,
     clientOrigins: clientOrigins.length > 0 ? clientOrigins : ['http://localhost:5173'],
   };
 }

@@ -28,6 +28,8 @@ describe('Phase 9: Production Security, Hardening & Observability', () => {
         parseEnv({
           NODE_ENV: 'production',
           CLIENT_ORIGIN: 'https://meterline.example',
+          APP_URL: 'https://meterline.example',
+          BACKEND_PUBLIC_URL: 'https://api.meterline.example',
         }),
       ).toThrow(/DATABASE_URL/);
     });
@@ -38,6 +40,8 @@ describe('Phase 9: Production Security, Hardening & Observability', () => {
           NODE_ENV: 'production',
           DATABASE_URL: 'postgresql://user:pass@db.example:5432/app',
           CLIENT_ORIGIN: 'https://meterline.example',
+          APP_URL: 'https://meterline.example',
+          BACKEND_PUBLIC_URL: 'https://api.meterline.example',
           EMAIL_PROVIDER: 'resend',
         }),
       ).toThrow(/EMAIL_API_KEY/);

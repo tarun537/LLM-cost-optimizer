@@ -10,10 +10,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { ApiStatusBadge } from '@/components/ApiStatusBadge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
-import { useApiHealth } from '@/hooks/useApiHealth';
 
 const problems = [
   {
@@ -91,8 +89,6 @@ const features = [
 ];
 
 export function LandingPage() {
-  const { status, health, errorMessage, refresh } = useApiHealth();
-
   return (
     <div className="space-y-16 pb-8">
       {/* Hero Section */}
@@ -124,13 +120,6 @@ export function LandingPage() {
             How It Works
           </a>
         </div>
-
-        <ApiStatusBadge
-          status={status}
-          health={health}
-          errorMessage={errorMessage}
-          onRetry={() => void refresh()}
-        />
       </section>
 
       {/* Problem Section */}
