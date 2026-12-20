@@ -29,15 +29,15 @@ The platform combines AI-powered workload extraction with a deterministic cost e
 
 ### 1. Landing Page
 
-[Meterline Landing Page](docs/screenshots/01-landing-page.png)
+![Meterline Landing Page](docs/screenshots/01-landing-page.png)
 
 ### 2. Workload Input
 
-[Meterline Workload Input](docs/screenshots/02-workload-input.png)
+![Meterline Workload Input](docs/screenshots/02-workload-input.png)
 
 ### 3. AI Workload Extraction and Review
 
-[Meterline AI Workload Extraction](docs/screenshots/03-ai-workload-intake.png)
+![Meterline AI Workload Extraction](docs/screenshots/03-ai-workload-intake.png)
 
 ### 4. Cost Analysis Results Dashboard
 
