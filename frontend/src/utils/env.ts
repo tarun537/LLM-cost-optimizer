@@ -3,11 +3,11 @@ interface FrontendEnv {
 }
 
 function normalizeBaseUrl(rawUrl: string | undefined): string {
-  const trimmed = rawUrl?.trim();
+  const trimmed = rawUrl?.trim().replace(/\/+$/, '');
   if (!trimmed) {
     return '/api';
   }
-  return trimmed.replace(/\/+$/, '');
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
 }
 
 export const env: FrontendEnv = {
