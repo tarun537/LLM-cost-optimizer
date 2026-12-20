@@ -1,97 +1,231 @@
-# Test Inventory — LLM Cost Optimizer
+# TEST.md — Meterline (LLM Cost Optimizer)
 
-## Assignment Requirement
+## 1. Testing Overview
 
-- **Minimum Required Tests:** At least **8 automated tests** covering core calculation logic, validation, API contracts, and frontend service/UI behavior.
-- **Current Verified Totals:** **152 passing tests** (**116 backend** across 15 files + **36 frontend** across 11 files), `0` failed, `0` skipped.
-- **Policy:** Test counts and pass/fail statuses reflect actual Vitest + Supertest runs against the current codebase and PostgreSQL `llm_optimizer`.
+Meterline uses **Vitest** for automated unit and frontend tests and **Supertest** for backend API integration tests.
 
-## Phase 9 Security, Observability & Hardening Tests (Implemented & Verified)
+The test suite covers workload validation, AI-powered workload extraction, deterministic cost calculations, optimization strategies, database operations, API security, lead capture, public reports, and frontend behavior.
 
-| ID   | Suite                | Location                         | Description                                                                                                                                                                                    | Status            |
-| ---- | -------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| B-19 | Security & Hardening | `backend/tests/security.test.ts` | 7 tests: wildcard CORS env rejection, prod `EMAIL_*` validation, `X-Request-Id` correlation, prod `500` sanitization, CORS origin allowlist, `POST /api/cost-engine/analyze` 429 rate limiting | Passing (Phase 9) |
+### Current Test Results
 
-## Phase 8 Shareable Public Reports & OG Image Tests (Implemented & Verified)
+| Category | Test Files | Passing Tests |
+|---|---:|---:|
+| Backend | 15 | 116 |
+| Frontend | 11 | 36 |
+| **Total** | **26** | **152** |
 
-| ID   | Suite            | Location                                                        | Description                                                                                                            | Status            |
-| ---- | ---------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| B-18 | Public Reports   | `backend/tests/reports.test.ts`                                 | 7 tests: CSPRNG token/SHA-256 hash, `401`/`403` owner auth, revoke/replace, expiration, DTO/HTML/PNG sanitization, 429 | Passing (Phase 8) |
-| F-11 | Share Report UI  | `frontend/src/components/dashboard/ShareReportSection.test.tsx` | 2 tests: disabled without analysis session, explicit warning/checkbox, link creation, copy, revoke, replacement        | Passing (Phase 8) |
-| F-12 | Public Report UI | `frontend/src/pages/PublicReportPage.test.tsx`                  | 2 tests: loading state, sanitized DTO rendering with separated conditional savings & `noindex`/`no-referrer`, 404 UI   | Passing (Phase 8) |
+- Passing: 152
+- Failed: 0
+- Skipped: 0
 
-## Phase 7 Lead Capture & Transactional Email Tests (Implemented & Verified)
+These are the recorded Phase 9 test results.
 
-| ID   | Suite               | Location                                                        | Description                                                                                                   | Status              |
-| ---- | ------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------- |
-| B-16 | Transactional Email | `backend/tests/email.test.ts`                                   | 4 tests: HTML escaping, plain-text/HTML summary, non-guarantee disclaimer, timeout non-retry, retryable test  | Passing (Phase 7.1) |
-| B-17 | Lead Capture API    | `backend/tests/leads.test.ts`                                   | 8 tests: validation, DB save + email failure, duplicates, atomic PG retry/cooldown/max/stale/5x concurrency   | Passing (Phase 7.1) |
-| F-10 | Lead Capture UI     | `frontend/src/components/dashboard/LeadCaptureSection.test.tsx` | 4 tests: Zod validation, unchecked consent default, loading/repeat-click prevention, sent/cooldown/429 states | Passing (Phase 7.1) |
+## 2. Backend Automated Tests
 
-## Phase 6 Results Dashboard Tests (Implemented & Verified)
+All backend tests are located in `backend/tests/`.
 
-| ID   | Suite                | Location                                            | Description                                                                                                       | Status            |
-| ---- | -------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------- |
-| F-08 | Dashboard Chart Data | `frontend/src/features/dashboard/chartData.test.ts` | Pure chart data preparation, compatible-only monthly totals, zero-spend empty states, lever aggregation           | Passing (Phase 6) |
-| F-09 | Results Dashboard UI | `frontend/src/pages/ResultsDashboardPage.test.tsx`  | 6 tests: financial summary, separated conditional savings, expensive-alternative zero upside, loading/error/rerun | Passing (Phase 6) |
+| Test file | What it covers |
+|---|---|
+| `backend/tests/health.test.ts` | Health endpoint, database readiness, unavailable database responses, unknown routes, invalid JSON, and error handling. |
+| `backend/tests/env.test.ts` | Environment variable defaults, allowed origins, invalid ports and URLs, and production database configuration. |
+| `backend/tests/middleware.test.ts` | Zod request validation, application errors, and consistent error responses. |
+| `backend/tests/prisma.test.ts` | Prisma client singleton, database health checks, and database disconnection. |
+| `backend/tests/aiIntake.test.ts` | AI workload extraction, missing-field defaults, malformed JSON, invalid enums, invalid numbers, missing API keys, provider failures, input limits, content types, and IP rate limiting. |
+| `backend/tests/aiBudget.test.ts` | Worst-case API cost reservations, daily budget enforcement, concurrent requests, actual usage reconciliation, and fail-closed behavior. |
+| `backend/tests/aiBudget.pg.test.ts` | PostgreSQL integration tests for concurrent daily budget reservations and actual usage reconciliation. |
+| `backend/tests/aiProvider.test.ts` | Provider factory, mocked Gemini and OpenAI success responses, authentication errors, quota errors, timeouts, and error sanitization. |
+| `backend/tests/pricing.test.ts` | Pricing registry validation, pricing parity, cached-token pricing, DeepSeek peak/off-peak rates, OpenAI model lifecycle, and Mistral aliases. |
+| `backend/tests/costEngine.test.ts` | 23 deterministic cost-engine tests covering baseline cost, model downgrade, prompt caching, batch processing, model routing, committed capacity, optimization compatibility, conditional savings, and prevention of double-counting. |
+| `backend/tests/costEngine.api.test.ts` | Multi-workload cost analysis API, separated conditional savings, strict request validation, rejection of client-supplied pricing, and invalid content-type handling. |
+| `backend/tests/email.test.ts` | Email HTML escaping, plain-text and HTML summaries, disclaimers, timeout behavior, and retry handling. |
+| `backend/tests/leads.test.ts` | Lead validation, database persistence, email failures, duplicate submissions, retry cooldown, maximum attempts, stale pending recovery, and concurrent retry protection. |
+| `backend/tests/reports.test.ts` | Secure report tokens, SHA-256 token hashing, owner authentication, expiration, revocation, replacement, public DTO sanitization, social metadata, OG images, and rate limiting. |
+| `backend/tests/security.test.ts` | Wildcard CORS rejection, production email configuration, request ID handling, production error sanitization, CORS allowlists, and cost-engine API rate limiting. |
 
-## Phase 5 Pricing & Cost Engine Tests (Implemented & Verified)
+## 3. Cost Engine Test Coverage
 
-| ID   | Suite            | Location                                         | Description                                                                                                    | Status            |
-| ---- | ---------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | ----------------- |
-| B-13 | Pricing Registry | `backend/tests/pricing.test.ts`                  | 7 tests: Phase 4/5 parity, Anthropic `$0.10` cache, DeepSeek Peak/Off-Peak, OpenAI EOL, Mistral aliases        | Passing (Phase 5) |
-| B-14 | Cost Engine      | `backend/tests/costEngine.test.ts`               | 23 deterministic tests covering baseline, 5 levers, conditional-vs-compatible isolation, no caching carry-over | Passing (Phase 5) |
-| B-15 | Cost Engine API  | `backend/tests/costEngine.api.test.ts`           | Multi-workload `/analyze`, separated conditional savings, strict schema rejecting client pricing, `422`, `415` | Passing (Phase 5) |
-| F-07 | Review Cost UI   | `frontend/src/pages/WorkloadReviewPage.test.tsx` | Run Cost Analysis UI, compatible vs conditional savings callouts, unsupported pricing errors                   | Passing (Phase 5) |
+The deterministic cost engine is one of the most important parts of Meterline because incorrect calculations can produce misleading business savings estimates.
 
-## Phase 4 AI Intake & Budget Cap Tests (Implemented & Verified)
+The main test file is:
 
-| ID   | Suite         | Location                                                      | Description                                                                              | Status                    |
-| ---- | ------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------- |
-| B-08 | AI Intake API | `backend/tests/aiIntake.test.ts`                              | Valid extraction, missing-field defaults, malformed JSON, invalid enums/numbers          | Passing (Phase 4)         |
-| B-09 | AI Security   | `backend/tests/aiIntake.test.ts`                              | Missing API key, auth failure, provider rate limit, input length, `415`, IP rate limit   | Passing (Phase 4)         |
-| B-10 | AI Budget Cap | `backend/tests/aiBudget.test.ts`                              | Worst-case reservation, rejection at cap, 10x concurrency, honest reconcile, fail-closed | Passing (Phase 4)         |
-| B-11 | PG Budget IT  | `backend/tests/aiBudget.pg.test.ts`                           | Live PostgreSQL concurrent row-locked reservations & actual usage reconciliation         | Passing (Live PostgreSQL) |
-| B-12 | AI Provider   | `backend/tests/aiProvider.test.ts`                            | Provider factory, Gemini/OpenAI mocked success/auth/quota/timeout, sanitization          | Passing (Phase 4)         |
-| F-06 | AI Intake UI  | `frontend/src/components/workloads/AiWorkloadIntake.test.tsx` | Form render, loading state, editable draft, error display, confirmation, manual entry    | Passing (Phase 4)         |
+`backend/tests/costEngine.test.ts`
 
-## Phase 3 Backend Foundation Tests (Implemented & Verified)
+It contains 23 tests covering the following areas:
 
-| ID   | Suite              | Location                           | Description                                                                        | Status            |
-| ---- | ------------------ | ---------------------------------- | ---------------------------------------------------------------------------------- | ----------------- |
-| B-01 | Health & Readiness | `backend/tests/health.test.ts`     | `GET /api/health` returns HTTP 200 and expected JSON payload                       | Passing (Phase 3) |
-| B-02 | Health & Readiness | `backend/tests/health.test.ts`     | `GET /api/health/ready` returns 200 when database health check succeeds (mocked)   | Passing (Phase 3) |
-| B-03 | Health & Readiness | `backend/tests/health.test.ts`     | `GET /api/health/ready` returns 503 without leaking secrets when DB is unavailable | Passing (Phase 3) |
-| B-04 | Error Handling     | `backend/tests/health.test.ts`     | Unknown routes return `404`, unimplemented modules return `501`, bad JSON `400`    | Passing (Phase 3) |
-| B-05 | Env Validation     | `backend/tests/env.test.ts`        | `parseEnv` defaults, comma-separated origins, invalid ports/URLs, prod DB check    | Passing (Phase 3) |
-| B-06 | Middleware         | `backend/tests/middleware.test.ts` | `validateRequest` Zod validation and uniform `AppError` / `500` error responses    | Passing (Phase 3) |
-| B-07 | Prisma Service     | `backend/tests/prisma.test.ts`     | Singleton `getPrismaClient`, `checkDatabaseHealth` (mocked), `disconnectPrisma`    | Passing (Phase 3) |
+1. Baseline monthly input and output token cost calculation.
+2. Model downgrade calculations.
+3. Prompt caching savings.
+4. Batch processing discounts.
+5. Model routing calculations.
+6. Committed capacity calculations.
+7. Multiple workload calculations.
+8. Provider and model pricing lookup.
+9. Compatible optimization combinations.
+10. Incompatible optimization combinations.
+11. Conditional alternatives requiring quality or latency evaluation.
+12. Separation of compatible and conditional savings.
+13. Prevention of savings double-counting.
+14. Standalone alternative model cost calculations.
+15. Avoiding inherited caching assumptions across providers.
 
-## Phase 2 Frontend Tests (Implemented & Verified)
+### Double-counting protection
 
-| ID   | Suite            | Location                                                 | Description                                                           | Status            |
-| ---- | ---------------- | -------------------------------------------------------- | --------------------------------------------------------------------- | ----------------- |
-| F-01 | Frontend Service | `frontend/src/services/healthService.test.ts`            | `fetchApiHealth` calls `/health` via centralized `apiClient`          | Passing (Phase 2) |
-| F-02 | Schema           | `frontend/src/features/workloads/workloadSchema.test.ts` | Validates workload fields, integer token counts, and cache percentage | Passing (Phase 2) |
-| F-03 | Storage          | `frontend/src/services/workloadStorage.test.ts`          | `localStorage` persistence, restore, and malformed JSON recovery      | Passing (Phase 2) |
-| F-04 | Workloads UI     | `frontend/src/pages/WorkloadsPage.test.tsx`              | Add, edit, duplicate, remove, validation errors, refresh restore      | Passing (Phase 2) |
-| F-05 | Review UI        | `frontend/src/pages/WorkloadReviewPage.test.tsx`         | Empty state, workload summary rendering, Phase 3+ placeholder         | Passing (Phase 2) |
+Meterline applies optimization strategies through a controlled calculation pipeline.
 
-## Minimum 8 Core Domain & Integration Tests (Upcoming Phases)
+The engine does not simply add the individual savings from every strategy. It checks whether strategies are compatible and calculates the resulting cost using the applicable pricing assumptions.
 
-| ID   | Area              | Planned Test Case                                                        | Target Phase | Status                                                                      |
-| ---- | ----------------- | ------------------------------------------------------------------------ | ------------ | --------------------------------------------------------------------------- |
-| T-01 | Cost Engine       | Accurate monthly token cost calculation (input + output + cached tokens) | Phase 2/3    | Passing (`costEngine.test.ts`)                                              |
-| T-02 | Cost Engine       | Cross-provider model comparison & savings delta calculation              | Phase 2/3    | Passing (`costEngine.test.ts`)                                              |
-| T-03 | Cost Engine       | Edge cases: zero volume, high context window, batch discount handling    | Phase 2/3    | Passing (`costEngine.test.ts`)                                              |
-| T-04 | Validation        | Zod schema rejects negative token counts or invalid provider/model IDs   | Phase 3      | Passing (`workloadSchema.test.ts`, `aiIntake.test.ts`)                      |
-| T-05 | AI Intake         | Structured workload extraction parses natural language into valid schema | Phase 4      | Passing (`aiIntake.test.ts`, mocked LLM)                                    |
-| T-06 | AI Intake         | Malformed or partial AI intake output triggers validation fallback       | Phase 4      | Passing (`aiIntake.test.ts`, `422` & null defaults)                         |
-| T-07 | API / Persistence | Creating and retrieving workload analysis records via API + Prisma       | Phase 3 / 8  | Passing (`costEngine.controller.ts` + `reports.test.ts` + `leads.test.ts`)  |
-| T-08 | Reports / Leads   | Report export & lead capture endpoint validation and persistence         | Phase 7 / 8  | Passing (`leads.test.ts`, `reports.test.ts`, `LeadCaptureSection.test.tsx`) |
+A dedicated test verifies that incompatible or overlapping optimization benefits are not counted twice.
 
-## Verification Commands
+Conditional alternatives are also kept separate from the primary optimized spend. Potential savings requiring additional quality or latency evaluation are not included in the validated savings KPI.
 
-- Run all tests: `npm run test`
-- Backend only: `npm --workspace=backend run test`
-- Frontend only: `npm --workspace=frontend run test`
+Additional API-level coverage is available in:
+
+`backend/tests/costEngine.api.test.ts`
+
+## 4. LLM Output Validation Tests
+
+AI extraction output is treated as untrusted input. The backend validates generated data before allowing it into the workload analysis flow.
+
+The primary validation test file is:
+
+`backend/tests/aiIntake.test.ts`
+
+It covers:
+
+1. Valid structured extraction output.
+2. Missing-field defaults.
+3. Malformed JSON responses.
+4. Invalid task types and provider enums.
+5. Invalid numeric values.
+6. Missing API key handling.
+7. Provider authentication and rate-limit failures.
+8. Input-length and content-type validation.
+
+At least two important validation cases are:
+
+- **Malformed output:** The backend rejects invalid JSON instead of passing it to the cost engine.
+- **Invalid field values:** The backend rejects unsupported enums and invalid numeric values.
+
+The AI provider integration is tested separately in:
+
+`backend/tests/aiProvider.test.ts`
+
+Provider tests use mocked responses rather than requiring a live paid API request.
+
+## 5. Frontend Automated Tests
+
+Frontend tests are located in `frontend/src/`.
+
+| Test file | What it covers |
+|---|---|
+| `frontend/src/services/healthService.test.ts` | API health service and centralized API client behavior. |
+| `frontend/src/features/workloads/workloadSchema.test.ts` | Workload field validation, positive integer token counts, and cache percentage validation. |
+| `frontend/src/services/workloadStorage.test.ts` | Local storage persistence, restoration, and malformed JSON recovery. |
+| `frontend/src/pages/WorkloadsPage.test.tsx` | Adding, editing, duplicating, removing, and validating workloads, including restoration after refresh. |
+| `frontend/src/pages/WorkloadReviewPage.test.tsx` | Workload review display, empty states, cost analysis actions, conditional savings information, and unsupported pricing errors. |
+| `frontend/src/components/workloads/AiWorkloadIntake.test.tsx` | AI intake form, loading state, editable extracted data, error handling, confirmation, and manual entry. |
+| `frontend/src/features/dashboard/chartData.test.ts` | Chart data preparation, compatible-only totals, zero-spend states, and optimization lever aggregation. |
+| `frontend/src/pages/ResultsDashboardPage.test.tsx` | Financial summary, conditional savings separation, expensive alternative handling, loading, errors, and reruns. |
+| `frontend/src/components/dashboard/LeadCaptureSection.test.tsx` | Lead form validation, consent, loading state, duplicate-click prevention, email status, cooldown, and rate-limit messages. |
+| `frontend/src/components/dashboard/ShareReportSection.test.tsx` | Share confirmation, link creation, copying, revocation, and replacement. |
+| `frontend/src/pages/PublicReportPage.test.tsx` | Public report loading, sanitized report display, conditional savings separation, metadata behavior, and unavailable reports. |
+
+## 6. Running the Tests
+
+Run commands from the project root.
+
+### Install dependencies
+
+```bash
+npm ci
+```
+
+### Run all tests
+
+```bash
+npm run test
+```
+
+### Run backend tests only
+
+```bash
+npm --workspace=backend run test
+```
+
+### Run frontend tests only
+
+```bash
+npm --workspace=frontend run test
+```
+
+### Run formatting, linting, and type checks
+
+```bash
+npm run format:check
+npm run lint
+npm run typecheck
+```
+
+### Validate the Prisma schema
+
+```bash
+npm --workspace=backend run prisma:validate
+```
+
+### Build the application
+
+```bash
+npm run build
+```
+
+## 7. PostgreSQL Integration Test Requirements
+
+Some integration tests require a running PostgreSQL database.
+
+The following tests exercise real PostgreSQL behavior:
+
+- `backend/tests/aiBudget.pg.test.ts`
+- `backend/tests/leads.test.ts`
+- `backend/tests/reports.test.ts`
+
+For local execution, configure the backend `DATABASE_URL` to point to a test database and apply the Prisma migrations before running the tests.
+
+Do not use a production database for automated testing.
+
+The GitHub Actions CI workflow also provisions PostgreSQL for integration testing.
+
+## 8. Continuous Integration
+
+The GitHub Actions workflow is located at:
+
+`.github/workflows/ci.yml`
+
+It runs the automated quality checks when code is pushed to the main branch or a pull request is opened.
+
+The workflow includes:
+
+1. Dependency installation.
+2. Prisma client generation.
+3. Prisma schema validation and migrations.
+4. Formatting checks.
+5. Linting.
+6. Type checking.
+7. Backend automated tests.
+8. Frontend automated tests.
+9. Production build verification.
+
+## 9. Testing Limitations
+
+- Gemini and OpenAI provider behavior is tested using mocked responses; a live paid provider request is not part of the automated suite.
+- PostgreSQL integration tests require a correctly configured test database.
+- Automated frontend tests do not replace a complete browser-based end-to-end test.
+- External social media crawler behavior has not been fully verified against every platform.
+- Automated tests cannot guarantee that external provider pricing or model availability will remain unchanged.
+
+## 10. Conclusion
+
+Meterline has 152 recorded passing automated tests across 26 test files.
+
+Testing focuses particularly on financial calculation accuracy, optimization compatibility, prevention of double-counting, AI output validation, security, and the reliability of the user-facing dashboard.
+
+The cost engine remains deterministic and independent of LLM-generated financial calculations, while AI extraction output must pass backend validation and user review before analysis.

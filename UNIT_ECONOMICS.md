@@ -1,44 +1,111 @@
 # Unit Economics — Meterline (LLM Cost Optimizer)
 
-> **Disclaimer:** Meterline currently has **\$0 actual revenue, 0 paying customers, and unmeasured production hosting traffic**. Every figure below is an **illustrative planning assumption** to test business viability, not observed financial performance.
+## 1. Revenue Model and Customer Value
 
----
+Meterline targets Seed to Series A B2B SaaS companies with 10–60 employees spending approximately $2,000–$25,000 per month on LLM APIs.
 
-## 1. Illustrative Revenue & ARPA Assumptions
+The initial product provides free workload analysis and shareable cost reports. The proposed revenue model is a subscription combined with optional assisted cost audits.
 
-Assuming the planned Pro/Team SaaS tier from `GTM.md` launches at **\$99/month** with an illustrative mix of 90% Pro accounts (\$99/month) and 10% Team/Advisory upgrades (\$249/month, hypothetical):
+**Assumed pricing:**
 
-- **Illustrative ARPA Formula:** `(0.90 × \$99) + (0.10 × \$249) = \$89.10 + \$24.90 = \$114.00 / month` (illustrative assumption).
+| Plan | Monthly Price | Target Customer |
+|---|---:|---|
+| Free | $0 | Developers evaluating LLM costs |
+| Starter | $99 | Small AI-powered SaaS teams |
+| Growth | $299 | Growing B2B SaaS companies |
+| Business | $799 | Companies with larger AI workloads |
 
-## 2. Variable & Infrastructure Cost Assumptions (COGS)
+For financial planning, assume the average paying customer generates **$299 per month**, or:
 
-1. **AI Workload Extraction (`POST /api/ai-intake/extract`):**
-   - Configured default model: `gemini-3.5-flash-lite` (`\$0.30` / 1M input tokens, `\$2.50` / 1M output tokens including thinking tokens).
-   - Illustrative session: `2` AI extractions per user session, each using `1,000` input tokens and `350` output tokens:
-     - Input cost per call: `(1,000 / 1,000,000) × \$0.30 = \$0.0003`
-     - Output cost per call: `(350 / 1,000,000) × \$2.50 = \$0.000875`
-     - Cost per call: `\$0.001175` -> `\$0.00235` per 2-call session.
-   - Even with 50 free-tier sessions per paid conversion, AI intake COGS per paid customer is `50 × \$0.00235 = \$0.1175`. Hard server-enforced cap limits total app AI spend to `\$5.00/UTC day` (`<= \$155/month` worst-case ceiling).
-2. **Hosting, PostgreSQL & Transactional Email (Illustrative Baseline):**
-   - Vercel static frontend + Render backend + managed PostgreSQL + Resend email tier: assumed **\$45/month** fixed baseline at early scale (e.g., 50 paid accounts -> `\$0.90 / account / month`).
-3. **Illustrative Gross Margin:**
-   - At 50 paid accounts: `Monthly COGS per paid account ≈ \$0.90 (infra) + \$0.12 (AI intake) = \$1.02`.
-   - **Illustrative Gross Margin:** `(\$114.00 - \$1.02) / \$114.00 = 99.1%` (before payment processing fees of ~2.9% + \$0.30, or `~96%` net of Stripe fees — illustrative).
+$299 × 12 = **$3,588 annual recurring revenue (ARR)**.
 
-## 3. Customer Acquisition Cost (CAC) & Payback Assumptions
+Assume a gross margin of 85% after hosting, database, email, and variable AI infrastructure expenses.
 
-- **Organic / Content-Led Blend (Hypothesis):** Assuming `\$1,500/month` in content/founder-time equivalent + `\$500/month` targeted outbound tooling = `\$2,000/month` acquisition spend yielding `8` new paid accounts/month:
-  - **Illustrative Blended CAC:** `\$2,000 / 8 = \$250` per paid customer.
-- **Illustrative CAC Payback Period:**
-  - `CAC / (ARPA × Gross Margin) = \$250 / (\$114.00 × 0.96) ≈ 2.28 months` (illustrative).
+Annual gross profit per average customer:
 
-## 4. Illustrative ARR & Sensitivity Projections
+$3,588 × 85% = **$3,049.80**.
 
-- **Month 6 Illustrative Target (25 paid accounts):**
-  - `MRR = 25 × \$114.00 = \$2,850/month` -> **\$34,200 ARR** (illustrative).
-- **Month 12 Illustrative Target (75 paid accounts):**
-  - `MRR = 75 × \$114.00 = \$8,550/month` -> **\$102,600 ARR** (illustrative).
-- **Primary Sensitivity Drivers:**
-  1. Free-to-paid conversion rate (`< 2%` raises CAC payback significantly).
-  2. Monthly logo churn (if teams cancel immediately after a single optimization audit, LTV drops below CAC).
-  3. AI intake abuse (mitigated by per-IP rate limiting and the PostgreSQL `\$5/UTC day` cap).
+Assuming an average customer remains subscribed for 24 months:
+
+$299 × 24 = $7,176 lifetime revenue.
+
+Estimated gross-profit lifetime value:
+
+$7,176 × 85% = **$6,099.60**.
+
+These are planning assumptions, not measured customer lifetime value.
+
+## 2. Customer Acquisition Cost (CAC)
+
+Meterline's initial GTM plan prioritizes organic and direct distribution rather than paid advertising.
+
+The following are estimated acquisition costs per paying customer, including founder time and basic campaign expenses.
+
+| Acquisition Channel | Estimated CAC |
+|---|---:|
+| LinkedIn, X and direct founder outreach | $120 |
+| Hacker News, Reddit and dev.to technical launches | $60 |
+| Developer communities and Discord participation | $80 |
+| Newsletter submissions and cross-posting | $100 |
+
+Assume the first 100 users are acquired through a combination of these channels with an average blended CAC of approximately $90 per paying customer.
+
+At $299 monthly revenue and 85% gross margin, monthly gross profit is:
+
+$299 × 85% = $254.15.
+
+CAC payback period:
+
+$90 ÷ $254.15 = **0.35 months**.
+
+This is an attractive target, but it depends on achieving the assumed conversion rate and acquisition cost.
+
+## 3. Required Conversion Rates
+
+The main acquisition funnel begins with a completed shareable cost report, followed by a discovery call and a paid subscription.
+
+Assume the following monthly funnel:
+
+| Funnel Stage | Conversion | Customers |
+|---|---:|---:|
+| Completed reports | — | 1,000 |
+| Discovery calls booked | 5% | 50 |
+| Paying customers | 20% of calls | 10 |
+
+Overall report-to-customer conversion:
+
+5% × 20% = **1%**.
+
+With 1,000 completed reports, Meterline would acquire 10 paying customers per month.
+
+At $299 per customer, this adds $2,990 in new MRR before churn.
+
+The funnel must be measured in practice. If calls are not converting, Meterline needs to improve customer qualification, demonstrate credible savings, or reconsider pricing.
+
+## 4. What Would It Take to Reach $1M ARR in 18 Months?
+
+At an average subscription price of $299 per month:
+
+$1,000,000 ÷ 12 = $83,333 monthly recurring revenue.
+
+$83,333 ÷ $299 = approximately **279 paying customers**.
+
+Therefore, Meterline needs approximately 279 active customers to reach $1M ARR.
+
+With a 1% report-to-paying-customer conversion rate, acquiring 279 customers requires approximately:
+
+279 ÷ 1% = **27,900 completed reports**.
+
+That averages approximately 1,550 completed reports per month over 18 months, assuming no churn. Actual acquisition must be higher to replace customers who cancel.
+
+Achieving this target would require strong developer-community distribution, successful technical content, referrals through public reports, partnerships with AI development agencies, and repeat engagement through model-price and release updates.
+
+## 5. Key Risks and Assumptions
+
+The largest risks are lower-than-expected conversion, customer churn, inaccurate savings expectations, and increasing infrastructure costs.
+
+Meterline must demonstrate measurable value rather than promising savings for every workload. Customers whose existing setup is already efficient should receive honest results.
+
+The financial model should be reviewed using actual monthly data: acquisition spending, completed reports, calls booked, paid conversions, subscription revenue, churn, and infrastructure costs.
+
+**Conclusion:** Meterline's initial goal is to validate willingness to pay with a small number of B2B SaaS customers. Reaching $1M ARR within 18 months is an ambitious target that depends on repeatable acquisition, approximately 279 active customers at the assumed price, and sustainable retention.

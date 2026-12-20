@@ -1,31 +1,40 @@
-# Product & Engineering Metrics — LLM Cost Optimizer
+# Metrics — Meterline (LLM Cost Optimizer)
 
-> **Status:** Metric framework defined in Phase 1. Event tracking and telemetry instrumentation will be wired in later phases.
+## North Star Metric
+
+**Qualified High-Savings Reports Generated per Month**  
+*(Definition: Completed cost analyses that identify ≥$1,000/month in validated, non-double-counted savings **and** capture a verified work email.)*
+
+**Why this metric (and not DAU):**  
+Most engineering teams only audit their LLM spend a few times a year—when an invoice spikes, before a board meeting, or when a major model drops. Measuring Daily Active Users (DAU) or retention streaks would optimize for the wrong behavior. Meterline's tool exists to turn cold technical visitors into qualified pipeline for committed-use capacity and the routing gateway[cite: 2]. A completed report with ≥$1,000/month in real savings and an email attached proves both **user value** (we found meaningful money they can actually save) and **business value** (they are large enough for Meterline's sales motion to be profitable)[cite: 4].
 
 ---
 
-## 1. North Star Metric
+## 3 Input Metrics That Drive the North Star
 
-- **Metric:** **Weekly Completed Optimization Reports with Actionable Savings Identified**
-- **Why It Matters:** Measures whether users successfully translate raw workload parameters (or AI intake descriptions) into a concrete cost-optimization decision.
+1. **Visitor-to-Completed-Report Rate (%)**  
+   Measures how effectively the landing page and intake flow (both plain-English AI intake and manual form) remove friction so cold traffic actually finishes a calculation.
+2. **Completed-Report-to-Email-Capture Rate (%)**  
+   Measures trust in the results page. Users only hand over their email after seeing the numbers[cite: 2]—if they bounce here, either the recommendations feel unconvincing or the savings aren't actionable.
+3. **Shareable Report Viral Factor (Public URL Shares & Opens per Report)**  
+   Tracks how often users copy their unique public URL (and how many new visitors arrive via those links with the Open Graph savings preview)[cite: 4]. This drives low-CAC organic growth.
 
-## 2. Three Input Metrics
+---
 
-1. **Workload Analysis Completion Rate**
-   - Definition: `% of users starting workload input who reach a full cross-provider cost comparison.`
-2. **AI Intake Parse Success Rate**
-   - Definition: `% of natural-language workload descriptions parsed into valid structured schemas on the first pass (Phase 4+).`
-3. **Report Export / Lead Conversion Rate**
-   - Definition: `% of completed analyses resulting in a saved/exported report or consultation lead submission (Phase 5+).`
+## What We Would Instrument First
 
-## 3. Instrumentation Plan
+On day one, keep analytics lightweight and tied directly to the funnel (no bloated event taxonomy):
 
-- **Frontend Events (Planned):** `landing_viewed`, `health_check_status`, `workload_started`, `ai_intake_submitted`, `comparison_viewed`, `report_exported`, `lead_submitted`.
-- **Backend Events (Planned):** API latency, validation error rates, AI intake schema fallback count, database query duration.
-- **Privacy Guardrail:** Never log PII or raw sensitive customer prompt payloads in analytics events.
+1. `intake_started` (with `mode`: `plain_english` vs. `manual`)
+2. `ai_extraction_completed` / `ai_extraction_failed` (tracking fallback rate and latency)
+3. `report_generated` (storing `total_monthly_spend`, `total_monthly_savings`, `is_high_savings` boolean, `workload_count`)
+4. `email_captured` (triggered on report save; tagged with `spend_band` and `savings_tier`)
+5. `share_url_copied` & `shared_report_viewed` (with referrer)
+6. `meterline_cta_clicked` (clicks on the >$1,000/month call-booking CTA)
 
-## 4. Decision Thresholds
+---
 
-- **API Health / Uptime:** Investigate immediately if `/api/health` availability drops below `99.5%`.
-- **AI Intake Validation Failure Rate:** Refine system prompt/schema if first-pass Zod validation failures exceed `5%`.
-- **Funnel Drop-off:** Simplify intake form if Workload Analysis Completion Rate falls below `40%`.
+## What Number Would Make Us Change Direction
+
+- **If Completed-Report-to-Email-Capture falls below 10% after 200 completed reports:** Users don't trust the math or don't see enough value to save the report. *Action:* Shift focus from acquisition to credibility—surface benchmark links inline, improve side-by-side model trade-offs, or add live prompt spot-checks.
+- **If <5% of completed reports hit ≥$1,000/month in savings (even with healthy traffic):** Our GTM channels are attracting hobbyists and tiny side projects rather than Seed/Series A teams with real AI COGS. *Action:* Rework distribution toward technical buyers managing production spend and adjust landing-page positioning to filter out low-volume traffic.

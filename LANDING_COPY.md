@@ -1,7 +1,5 @@
 # Landing Page Copy — Meterline (LLM Cost Optimizer)
 
-> **Alignment:** This copy matches the implemented landing page in `frontend/src/pages/LandingPage.tsx`. No fabricated customer testimonials, user counts, or guaranteed savings claims are shipped.
-
 ---
 
 ## 1. Hero Section

@@ -275,7 +275,7 @@ Replace the example with your actual Render backend URL.
 
 **Deployment status:** Production deployment is pending. Add the live application URL here after successful deployment.
 
-**Live Application:** [Add deployed Vercel URL]
+**Live Application:** https://llm-cost-optimizer-frontend.vercel.app/results
 
 ## API Endpoints
 

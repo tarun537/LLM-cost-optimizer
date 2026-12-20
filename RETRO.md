@@ -1,23 +1,59 @@
-# Retrospective — LLM Cost Optimizer
+RETRO.md — Project Retrospective
 
-> **Instructions:** Complete each question honestly at the end of the build based on your actual experience. Do not fabricate challenges, metrics, or personal reflections.
+ 1. The hardest bug I hit, and how I found it
 
-## 1. What was the hardest technical problem you solved, and how did you solve it?
+ The most difficult bug that I encountered was the one related to calculation of savings.
 
-`[To be completed honestly after implementation]`
+ After testing my model with a legal document Q&A workload, my results showed that a monthly cost is $2,070 and compatible cost is $1,665. The total cost for 120,000 monthly requests with 4,500 average input tokens and 600 average output tokens with 60% of cacheable input was $2,070, while with Mistral Large 4 it was $1,665. However, my conditional savings computation for Mistral Large 4 was not matching with displayed cost for this one.
 
-## 2. What would you do differently if you started over?
+ At first, the problem was not obvious for me. It seemed strange to see $529.20 as the cost of an individual alternative card, while conditional assessment gave other values to consider. To understand the reason of this anomaly, I examined the calculation pipeline of these numbers.
 
-`[To be completed honestly after implementation]`
+ The issue was caused by reusing the cache assumption that was implemented for GPT-4o for the evaluation of Mistral Large 4. In such a case, Mistral Large 4 should not get this caching benefit.
 
-## 3. Which part of the system are you least confident about in production, and why?
+ After the correction of calculation process and updating the workload breakdown, the Mistral's price becomes equal to $529.20 and conditional additional savings become $1,135.80 per month. Everything works fine and tests pass.
 
-`[To be completed honestly after implementation]`
+ This made me realize that financial calculations should be double checked, even if the dashboard shows that everything is correct.
 
-## 4. What product or customer assumption changed most during the build?
+ 2. A decision I reversed during the week
 
-`[To be completed honestly after implementation]`
+ I managed to modify my strategy on LLM providers selection and integration.
 
-## 5. If you had one more week, what would you build or fix next?
+ To begin, the initial version of the application was created around OpenAI. However, the development environment of the user had already been prepared to work with Google Gemini and the developer wanted the application to support the provider used. It became clear that creating the extraction feature around only one provider would make the application inflexible and will not meet the configuration.
 
-`[To be completed honestly after implementation]`
+ Thus, I revised my approach and introduced an abstract provider interface and several specific provider implementations. Now the backend works with Google Gemini through the official Google GenAI SDK and still supports OpenAI.
+
+ In order to adapt our logic to work with the AI provider API, we had to address many issues. First, the request format should be taken into account, including prompt, parameters, and other configurations. Additionally, we had to consider whether the provider's output format differs from ours, handle errors, timeouts, usage statistics, model pricing, and configuration files.
+
+ Another important design decision made was limiting the LLM to workload extraction. I did not want the model to calculate costs or savings because these calculations have to be reproducible and testable. The deterministic cost engine will handle these operations.
+
+ It makes the architecture more flexible and separates AI extraction from the financial logic. The implementation teaches me that it is better to re-design the original solution if the requirements of the project show that the original implementation of AI extraction is too inflexible.
+
+ 3. Evolution of my intake prompt
+
+ Workload extraction prompt should not only identify the name of the workload but also extract structured information in order to check its relevance.
+
+ It is an example of a RAG-based legal document Q&A system which processes 120,000 requests a month; each request consists of 4,500 input tokens and 600 output tokens; the system must process each request within three seconds.
+
+ The main lesson from processing this type of input is that extraction system must preserve the actual requirements of the user, rather than guessing them. Thus, it must not create a provider, model, request volume, or token count if the user has not provided the data for them.
+
+ Actual input that caused a failure in an early version: [Insert the workload description that caused the early prompt to fail.]
+
+ What the early version did incorrectly: [Describe the actual incorrect extraction.]
+
+ How I fixed it: [Paste the prompt change or additional instructions you introduced.]
+
+ Finally, I emphasized the necessity to generate JSON output in a specific format, as well as the accuracy and impossibility to create missing data. I also included a backend validation because an LLM's response can never be trusted.
+
+ After the extraction of all workload information, users will have a chance to edit and check all the received data before the cost analysis. Editing is necessary due to the possible misinterpretations or inaccuracies during data collection, which might affect the final result.
+
+ Naturally, I didn't blindly trust the code generated by an AI, especially when it came to financial calculations, authentication, handling API keys and sensitive data, security operations, or database interactions. Before approving each phase, I requested test results and implementation reports.
+
+ One example is the conditional savings bug. At first, implementation report and dashboard suggested that optimization calculations worked properly. However, the conditional savings alternative card of Mistral Large 4 revealed the inconsistency. After the further analysis, it turned out that the caching assumptions from GPT-4o had been mistakenly carried to alternative calculation of another provider.
+
+ Based on that data, I made the request for the correction and additional examinations. I checked the calculated value and compare it with the model cost.
+
+ AI coding tools sped up my development, but I found out that generated code and successful tests are not sufficient proof of correctness. I still had to inspect the results, doubt certain assumptions and verify important calculations.
+
+ 5. Self-rating
+
+ The following ratings are my first assessments of myself. I will adjust them later to the actual contribution of mine and my experience.

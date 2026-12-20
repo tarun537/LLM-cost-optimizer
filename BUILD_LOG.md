@@ -1,14 +1,9 @@
 # Build Log — LLM Cost Optimizer
 
-> **Instructions:** Record honest, factual daily progress, decisions, blockers, and time spent as work actually occurs. Do not invent completed work or hours for future days.
-
 ---
 
 ## Day 1 — Project Foundation (Phase 1)
 
-- **Date:** `2026-12-17`
-- **Status:** `[x] Completed`
-- **Hours Spent:** `Not tracked`
 - **Planned Scope:**
   - Monorepo setup (`frontend/`, `backend/`, root `package.json`)
   - Frontend & backend foundation, health check, Prisma preparation, CI, and documentation templates
@@ -26,9 +21,6 @@
 
 ## Day 2 — Frontend UI & Workload Input System (Phase 2)
 
-- **Date:** `2026-12-17`
-- **Status:** `[x] Completed`
-- **Hours Spent:** `Not tracked`
 - **Planned Scope:**
   - Complete landing page, multi-workload input form, Zod validation, `localStorage` persistence, and workload review page
 - **Actual Work Completed:**
@@ -44,9 +36,6 @@
 
 ## Day 3 — Phase 3: Backend Foundation and Database
 
-- **Date:** `2026-12-17`
-- **Status:** `[x] Completed`
-- **Hours Spent:** `Not tracked`
 - **Planned Scope:**
   - PostgreSQL + Prisma schema (`Analysis`, `Workload`, `Lead`), initial migration SQL, and graceful Prisma lifecycle
   - Backend environment validation (`parseEnv`), request validation middleware (`validateRequest`), `GET /api/health/ready`, and unit/integration tests
@@ -65,9 +54,6 @@
 
 ## Day 4 — Phase 4: AI-Powered Workload Extraction
 
-- **Date:** `2026-12-17`
-- **Status:** `[x] Completed`
-- **Hours Spent:** `Not tracked`
 - **Planned Scope:**
   - OpenAI backend integration (`POST /api/ai-intake/extract`) with structured JSON output and strict Zod validation
   - PostgreSQL-backed `$5/day` UTC budget reservation/reconciliation (`AiDailyUsage`), per-IP rate limiting, and frontend AI intake + editable confirmation flow
@@ -87,9 +73,6 @@
 
 ## Day 5 — Phase 5: Pricing Database & Deterministic Cost Engine
 
-- **Date:** `2026-12-18`
-- **Status:** `[x] Completed`
-- **Hours Spent:** `Not tracked`
 - **Planned Scope:**
   - Unified verified pricing registry (`backend/src/modules/pricing/`) shared with Phase 4 budget accounting
   - Deterministic cost calculation engine (`backend/src/modules/cost-engine/`) implementing baseline cost, 5 optimization levers, non-double-counting pipeline, and up to 3 compatible alternatives
@@ -120,9 +103,6 @@
 
 ## Day 6 — Phase 6: Cost Analysis Results Dashboard
 
-- **Date:** `2026-12-18`
-- **Status:** `[x] Completed`
-- **Hours Spent:** `Not tracked`
 - **Planned Scope:**
   - Results Dashboard route (`/results`), shared `WorkloadContext` analysis state, pure chart data helpers, modular dashboard sections, and comprehensive frontend tests
 - **Actual Work Completed:**
@@ -143,9 +123,6 @@
 
 ## Phase 7 — Lead Capture & Transactional Email
 
-- **Date:** `2026-12-18`
-- **Status:** `[x] Completed`
-- **Planned Scope:**
   - Expand `Lead` Prisma schema & migrate PostgreSQL, implement `POST /api/leads` with rate limiting and duplicate/concurrency safety, integrate Resend transactional email service, and add `LeadCaptureSection` on `ResultsDashboardPage`
 - **Actual Work Completed:**
   - Added `EmailDeliveryStatus` enum and consent/delivery tracking fields (`name`, unique `email`, `company`, `jobTitle`, `consentGranted`, `consentText`, `consentTimestamp`, `emailStatus`, `emailAttempts`, `emailErrorCode`, `updatedAt`) to `Lead` in `backend/prisma/schema.prisma`, applied migration `20261218090800_add_lead_capture_fields`, and regenerated Prisma Client
@@ -165,9 +142,6 @@
 
 ## Phase 8 — Shareable Public Reports, Secure Public Links & Dynamic OG Images
 
-- **Date:** `2026-12-18`
-- **Status:** `[x] Completed`
-- **Planned Scope:**
   - Add `PublicReport` Prisma model and `Analysis.ownerTokenHash`, implement capability-based share link creation/listing/revocation, strict public DTO sanitization, dynamic `1200×630` PNG OG image generation, social crawler HTML metadata, `/report/:token` public route, and `ShareReportSection` on the results dashboard
 - **Actual Work Completed:**
   - Added `ownerTokenHash` on `Analysis` and `PublicReport` model (`tokenHash @unique`, `sanitizedSnapshot`, `expiresAt`, `revokedAt`, cascade delete) in `backend/prisma/schema.prisma`, applied migration `20261218101200_add_public_reports`, and regenerated Prisma Client
@@ -182,9 +156,6 @@
 
 ## Phase 9 — Production Hardening, Security Audit, Testing, CI/CD & Deployment Readiness
 
-- **Date:** `2026-12-18`
-- **Status:** `[x] Completed`
-- **Planned Scope:**
   - Perform full security audit across secrets, CORS, auth, rate limiting, LLM budget/validation, and public reports; add observability correlation IDs, frontend lazy loading & Vercel SPA config, PostgreSQL-backed GitHub Actions CI, and security regression tests
 - **Actual Work Completed:**
   - Hardened `backend/src/app.ts` CORS allowlist callback so untrusted origins do not receive `Access-Control-Allow-Origin` headers (previously single-string `origin` emitted the header unconditionally)
