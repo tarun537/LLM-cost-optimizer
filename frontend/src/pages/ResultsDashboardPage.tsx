@@ -24,7 +24,7 @@ export function ResultsDashboardPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Phase 6 — Deterministic Cost Optimization Results"
+        eyebrow="Results Dashboard"
         title="Cost Analysis Results Dashboard"
         description="Review validated compatible savings, separate conditional alternatives requiring evaluation, per-workload breakdowns, and non-double-counted strategy impacts."
         actions={

@@ -1,134 +1,426 @@
-# Meterline — LLM Cost Optimizer
 
-> **Current Status:** Phases 1–9 implemented and verified locally (`89ceacc`). Phase 10 documentation/screenshot completion in progress; production deployment has not been executed yet.
+# Meterline – LLM Cost Optimizer
 
-## 1. Overview & Problem Statement
+> **Stop Overpaying for Your AI Workloads.**
+Live Demo: (https://llm-cost-optimizer-frontend.vercel.app/workloads)
+GitHub Repository:(https://github.com/tarun537/LLM-cost-optimizer)
 
-Engineering and product teams building LLM-powered features frequently overpay for API tokens because they default to frontier reasoning models for every endpoint, send uncached repeated context, run asynchronous batchable workloads on real-time tiers, and lack task-level model routing.
+## Overview
 
-**Meterline (LLM Cost Optimizer)** helps teams model their LLM workloads, extract structured workload specifications from plain English (with a PostgreSQL-enforced `$5.00/UTC day` AI spending cap), run deterministic `BigInt` cost and optimization calculations across verified provider pricing, visualize validated vs. conditional savings, capture consultation leads with transactional email confirmation, and share sanitized read-only public optimization reports.
+Meterline is an LLM FinOps and cost optimization platform designed for developers, engineering teams, and businesses that use large language model APIs. It helps users understand their AI workload spending, compare model alternatives, and identify potential cost savings.
 
-## 2. Key Features
+The platform combines AI-powered workload extraction with a deterministic cost engine, interactive analytics, optimization recommendations, lead capture, and secure shareable reports. Its goal is to help businesses reduce LLM API expenses without compromising workload quality or performance requirements.
 
-- **Manual & AI-Assisted Workload Intake (`/workloads`):** Multi-workload editor with Zod validation, `localStorage` persistence, and natural-language extraction (`POST /api/ai-intake/extract`) via Google Gemini (`@google/genai`) or OpenAI (`openai`) with strict Zod output validation and atomic PostgreSQL `$5/UTC day` budget reservation.
-- **Unified Verified Pricing Registry (`GET /api/pricing`):** Tracks verified pricing, context/output limits, deprecation status, and DeepSeek Peak/Off-Peak UTC windows across OpenAI (legacy baseline-only), Anthropic, Google Gemini, Mistral, and DeepSeek.
-- **Deterministic Cost Engine (`POST /api/cost-engine/analyze`):** Uses exact `BigInt` pico-dollar math (`1 USD = 10^12 pico-USD`) and a sequential non-double-counting pipeline across five optimization levers (`model_downgrade`, `model_routing`, `prompt_caching`, `batch_processing`, `committed_capacity`).
-- **Results Dashboard (`/results`):** Separates primary validated compatible savings from conditional cross-provider/tier alternatives (`uncertain_needs_eval`) requiring quality/latency evaluation.
-- **Lead Capture & Safe Transactional Email (`POST /api/leads`):** Validates explicit consent with server-generated UTC timestamps, prevents duplicate rows, and sends Resend confirmation emails using atomic conditional PostgreSQL retry claims (`15m` cooldown, max `3` attempts).
-- **Shareable Public Reports & Dynamic OG Previews (`/report/:token`):** Capability-based `ownerToken` management, 32-byte CSPRNG share tokens stored as SHA-256 hashes, strict `PublicReportDto` sanitization (`Workload 1`, `Workload 2`, ...), revocation/expiration, Open Graph HTML metadata, and `1200×630` PNG previews via `@resvg/resvg-js`.
+## Key Features
 
-## 3. Technology Stack
+- Multi-workload management:** Create, edit, duplicate, and manage multiple LLM workloads.
+- AI-powered workload intake:** Convert natural-language workload descriptions into structured data using Gemini or OpenAI.
+- Human-reviewed extraction:** Review and edit AI-extracted workload information before analysis.
+- Deterministic cost engine:** Calculate baseline and optimized costs using precise BigInt-based financial arithmetic.
+- Five optimization strategies:** Model downgrade, model routing, prompt caching, batch processing, and committed capacity.
+- Interactive dashboard:** View current spending, optimized spending, monthly savings, annual savings, and workload-level breakdowns.
+- Conditional recommendations:** Separate potential savings requiring quality and latency evaluation from compatible savings.
+- Lead capture:** Securely collect consultation requests with consent and transactional email support.
+- Shareable reports:** Generate public reports with expiration, revocation, and social preview images.
+- Security:** Zod validation, Helmet, CORS restrictions, rate limiting, and backend-only API credentials.
+- AI spending protection:** PostgreSQL-backed daily budget reservations with an application-level $5 USD daily limit.
 
-- **Frontend (`frontend/`):** React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui conventions, React Router, Axios, React Hook Form, Zod, Lucide React.
-- **Backend (`backend/`):** Node.js (>=20, tested on Node 22), Express, TypeScript, Zod, Prisma ORM, PostgreSQL, Helmet, CORS, Morgan, `@google/genai`, `openai`, `resend`, `@resvg/resvg-js`.
-- **Quality & CI/CD:** ESLint, Prettier, Vitest, Supertest, Testing Library, GitHub Actions (`.github/workflows/ci.yml` with `postgres:16-alpine`).
+## Application Screenshots
 
-## 4. Application Screenshots
+### 1. Landing Page
 
-The `docs/screenshots/` directory is prepared for live browser captures (`1440×900` desktop viewport). Automated browser capture could not run in this environment because Chrome remote debugging (`DevToolsActivePort`) was unavailable, so the following 7 screenshots are pending manual capture:
+[Meterline Landing Page](docs/screenshots/01-landing-page.png)
 
-1. `docs/screenshots/01-landing-page.png` — Landing page (`/`) showing headline, primary CTA, and API connectivity indicator.
-2. `docs/screenshots/02-workload-input.png` — Workload input page (`/workloads`) showing entered workload cards and form fields.
-3. `docs/screenshots/03-workload-review.png` — Workload review page (`/workloads/review`) showing workload summaries before analysis.
-4. `docs/screenshots/04-results-dashboard.png` — Results dashboard (`/results`) showing baseline spend, compatible optimized spend, savings, and charts.
-5. `docs/screenshots/05-optimization-recommendations.png` — Workload breakdown showing compatible, conditional, and incompatible recommendations.
-6. `docs/screenshots/06-lead-capture.png` — Lead capture form on the results dashboard.
-7. `docs/screenshots/07-shareable-report.png` — Sanitized public report (`/report/:token`) showing generic `Workload 1` / `Workload 2` labels and no private PII.
+### 2. Workload Input
 
-## 5. Local Installation & Environment Setup
+[Meterline Workload Input](docs/screenshots/02-workload-input.png)
 
-1. **Clone and install dependencies:**
-   ```bash
-   git clone <REPOSITORY_URL>
-   cd meterline
-   npm run install:all
-   ```
-2. **Create local `.env` files from templates** (never commit `.env` files or real secrets):
-   ```bash
-   cp .env.example .env
-   cp frontend/.env.example frontend/.env
-   cp backend/.env.example backend/.env
-   ```
-3. **Configure environment variables:**
-   - **Root (`.env.example`):** `NODE_ENV`
-   - **Frontend (`frontend/.env.example`):** `VITE_API_BASE_URL` (e.g., `http://localhost:4000/api`)
-   - **Backend (`backend/.env.example`):**
-     - Core: `NODE_ENV`, `PORT`, `CLIENT_ORIGIN`, `JSON_BODY_LIMIT`, `DATABASE_URL`, `TRUST_PROXY`
-     - AI Intake: `LLM_PROVIDER` (`gemini` | `openai`), `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT_MS`, `AI_DAILY_BUDGET_USD` (`<= 5`), `AI_MAX_INPUT_LENGTH`, `AI_RATE_LIMIT_WINDOW_MS`, `AI_RATE_LIMIT_MAX_REQUESTS`
-     - Cost Engine Rate Limit: `COST_ENGINE_RATE_LIMIT_WINDOW_MS`, `COST_ENGINE_RATE_LIMIT_MAX_REQUESTS`
-     - Leads & Email: `LEADS_RATE_LIMIT_WINDOW_MS`, `LEADS_RATE_LIMIT_MAX_REQUESTS`, `EMAIL_PROVIDER` (`resend` | `none`), `EMAIL_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `EMAIL_TIMEOUT_MS`, `EMAIL_RETRY_COOLDOWN_MS`, `EMAIL_MAX_ATTEMPTS`, `EMAIL_PENDING_GRACE_MS`, `APP_URL`
-     - Public Reports: `BACKEND_PUBLIC_URL`, `PUBLIC_REPORT_RATE_LIMIT_WINDOW_MS`, `PUBLIC_REPORT_RATE_LIMIT_MAX_REQUESTS`, `PUBLIC_REPORT_DEFAULT_EXPIRES_DAYS`, `PUBLIC_REPORT_MAX_EXPIRES_DAYS`
+### 3. AI Workload Extraction and Review
 
-## 6. Database Setup & Migrations
+[Meterline AI Workload Extraction](docs/screenshots/03-ai-workload-intake.png)
 
-Prisma schema (`backend/prisma/schema.prisma`) defines `Analysis`, `PublicReport`, `Workload`, `Lead`, and `AiDailyUsage` with 4 SQL migrations under `backend/prisma/migrations/`.
+### 4. Cost Analysis Results Dashboard
 
-1. **Create the PostgreSQL database:**
-   ```bash
-   createdb llm_optimizer
-   ```
-2. **Generate Prisma Client and deploy migrations:**
-   ```bash
-   npm --workspace=backend run prisma:generate
-   npm --workspace=backend run prisma:migrate:deploy
-   ```
-3. **Verify schema and readiness:**
-   - `npm --workspace=backend run prisma:validate`
-   - `GET /api/health` (`200` when Express is running) and `GET /api/health/ready` (`200` when PostgreSQL is reachable, `503` otherwise).
+![Meterline Results Dashboard](docs/screenshots/04-results-dashboard.png)
 
-## 7. Development, Testing & Build Commands
+## Technology Stack
 
-Run all commands from the repository root (`package.json`):
+| Layer | Technologies |
+|---|---|
+| Frontend | React 19, TypeScript, Vite |
+| Styling | Tailwind CSS |
+| Routing | React Router |
+| API Communication | Axios |
+| Form Validation | React Hook Form, Zod |
+| Backend | Node.js, Express, TypeScript |
+| Database | PostgreSQL |
+| ORM | Prisma |
+| AI Integration | Google Gemini SDK|
+| Email Service | Resend |
+| Image Generation | @resvg/resvg-js |
+| Testing | Vitest, Supertest, Testing Library |
+| CI/CD | GitHub Actions |
+| Hosting | Vercel, Render, Render PostgreSQL |
 
-| Command                | Description                                                 |
-| ---------------------- | ----------------------------------------------------------- |
-| `npm run install:all`  | Install root, frontend, and backend dependencies            |
-| `npm run dev`          | Start backend (`:4000`) and frontend (`:5173`) concurrently |
-| `npm run dev:frontend` | Start Vite frontend dev server only                         |
-| `npm run dev:backend`  | Start Express backend dev server only                       |
-| `npm run build`        | Build backend (`tsc`) and frontend (`tsc -b && vite build`) |
-| `npm run lint`         | Run ESLint across backend and frontend                      |
-| `npm run typecheck`    | Run TypeScript type checks across both workspaces           |
-| `npm run test`         | Run Vitest suites in backend and frontend                   |
-| `npm run format`       | Format codebase with Prettier                               |
-| `npm run format:check` | Check Prettier formatting                                   |
+## Quick Start
 
-## 8. API Endpoint Overview
+### Prerequisites
 
-- `GET /api/health` & `GET /api/health/ready` — Application health and PostgreSQL readiness.
-- `POST /api/ai-intake/extract` — Natural-language workload extraction with `$5/UTC day` PostgreSQL budget cap and per-IP rate limiting.
-- `GET /api/pricing` — Verified model pricing registry (`?provider=...&includeDeprecated=true|false`).
-- `POST /api/cost-engine/analyze` — Deterministic cost analysis; persists `Analysis` + `Workload` when `DATABASE_URL` is set and returns `analysisId` + `ownerToken`.
-- `POST /api/leads` — Consent-tracked lead capture and Resend email confirmation with atomic retry handling.
-- `POST /api/reports`, `GET /api/reports/manage/:analysisId`, `POST /api/reports/:reportId/revoke` — Owner-token-authenticated share link lifecycle.
-- `GET /api/reports/public/:token`, `GET /api/reports/public/:token/og-image.png`, `GET /report/:token` — Sanitized public report JSON, `1200×630` PNG OG image, and social crawler HTML metadata.
-- `ALL /api/workloads` — Returns `501 NOT_IMPLEMENTED` placeholder.
+Install the following tools:
 
-## 9. Architecture Overview
+- Node.js 22 or compatible supported version
+- npm
+- PostgreSQL
+- Gemini or OpenAI API key for AI workload extraction
 
-- **Decoupled Workspaces:** `frontend/` and `backend/` maintain independent dependencies, builds, and environment configs; backend secrets are never prefixed with `VITE_`.
-- **Deterministic Pricing & Math:** All financial calculations run server-side in `BigInt` pico-dollars using `PRICING_REGISTRY`; LLMs never compute prices or savings.
-- **Security & Limitations:** Helmet, strict CORS allowlist (rejecting `*`), Zod validation, `X-Request-Id` correlation headers, `no-store` + `noindex, nofollow` on public reports, and per-IP in-memory rate limiting (process-local; multi-instance deployments require Redis or PostgreSQL).
+### 1. Clone the Repository
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for system diagrams, database ER schema, and detailed module boundaries.
+```bash
+git clone https://github.com/tarun537/LLM-cost-optimizer.git
+cd LLM-cost-optimizer
+```
 
-## 10. Deployment Status & Instructions
+### 2. Install Dependencies
 
-- **Current Status:** Deployment-ready configurations are in place, but **live production deployment to Vercel/Render has not been performed yet**.
-- **Frontend (Vercel):** Build `frontend/dist` (`npm run build:frontend`) with `VITE_API_BASE_URL` pointing to the backend API URL. `frontend/vercel.json` configures SPA rewrites (`/(.*) -> /index.html`).
-- **Backend (Render + PostgreSQL):** Build with `npm run build:backend`, run `npm --workspace=backend run prisma:migrate:deploy`, and start with `npm --workspace=backend run start`. Set `NODE_ENV=production`, `DATABASE_URL`, explicit HTTPS `CLIENT_ORIGIN`, `TRUST_PROXY=1`, `APP_URL`, `BACKEND_PUBLIC_URL`, and backend-only `LLM_*` / `EMAIL_*` secrets.
-- **CI/CD:** `.github/workflows/ci.yml` runs on pushes/PRs to `main` with `postgres:16-alpine`, `npm ci`, Prisma generate/validate/deploy, `format:check`, `lint`, `typecheck`, backend & frontend tests, and production builds.
+```bash
+npm run install:all
+```
 
-## 11. Project Structure
+### 3. Configure Environment Variables
+
+Create environment files using the provided examples:
+
+```bash
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+```
+
+Configure the frontend environment:
+
+**frontend/.env**
+
+```env
+VITE_API_BASE_URL=http://localhost:4000/api
+```
+
+Configure the backend environment:
+
+**backend/.env**
+
+```env
+NODE_ENV=development
+PORT=4000
+CLIENT_ORIGIN=http://localhost:5173
+JSON_BODY_LIMIT=1mb
+
+DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/llm_optimizer
+
+# AI workload extraction
+LLM_PROVIDER=gemini
+LLM_API_KEY=YOUR_GEMINI_API_KEY
+LLM_MODEL=gemini-3.5-flash-lite
+LLM_TIMEOUT_MS=15000
+
+# AI spending protection
+AI_DAILY_BUDGET_USD=5
+AI_MAX_INPUT_LENGTH=2000
+AI_RATE_LIMIT_WINDOW_MS=60000
+AI_RATE_LIMIT_MAX_REQUESTS=10
+
+# Reverse proxy and lead rate limiting
+TRUST_PROXY=false
+LEADS_RATE_LIMIT_WINDOW_MS=900000
+LEADS_RATE_LIMIT_MAX_REQUESTS=5
+
+# Transactional email
+EMAIL_PROVIDER=resend
+EMAIL_API_KEY=
+EMAIL_FROM_ADDRESS=noreply@example.com
+EMAIL_FROM_NAME=Meterline
+EMAIL_TIMEOUT_MS=10000
+EMAIL_RETRY_COOLDOWN_MS=900000
+EMAIL_MAX_ATTEMPTS=3
+EMAIL_PENDING_GRACE_MS=30000
+
+# Application URLs
+APP_URL=http://localhost:5173
+BACKEND_PUBLIC_URL=http://localhost:4000
+
+# Public reports
+PUBLIC_REPORT_RATE_LIMIT_WINDOW_MS=60000
+PUBLIC_REPORT_RATE_LIMIT_MAX_REQUESTS=60
+PUBLIC_REPORT_DEFAULT_EXPIRES_DAYS=30
+PUBLIC_REPORT_MAX_EXPIRES_DAYS=90
+
+# Cost engine rate limiting
+COST_ENGINE_RATE_LIMIT_WINDOW_MS=60000
+COST_ENGINE_RATE_LIMIT_MAX_REQUESTS=30
+```
+
+**Important:** Never commit `.env` files or expose backend API keys in frontend code or GitHub.
+
+### 4. Configure PostgreSQL
+
+Start PostgreSQL:
+
+```bash
+sudo systemctl start postgresql
+```
+
+Create the database:
+
+```bash
+sudo -u postgres createdb llm_optimizer
+```
+
+Update `DATABASE_URL` in `backend/.env` with your PostgreSQL username and password.
+
+### 5. Set Up Prisma
+
+Generate Prisma Client:
+
+```bash
+npm --workspace=backend run prisma:generate
+```
+
+Apply database migrations:
+
+```bash
+npm --workspace=backend run prisma:migrate:deploy
+```
+
+Validate the database schema:
+
+```bash
+npm --workspace=backend run prisma:validate
+```
+
+### 6. Run the Application
+
+Start the frontend and backend development servers:
+
+```bash
+npm run dev
+```
+
+Application URLs:
+
+| Service | URL |
+|---|---|
+| Frontend | http://localhost:5173 |
+| Backend | http://localhost:4000 |
+| Health Check | http://localhost:4000/api/health |
+| Database Readiness | http://localhost:4000/api/health/ready |
+
+## Production Deployment
+
+Meterline is designed to run using managed cloud infrastructure instead of depending on a locally running database or application server.
+
+### Deployment Architecture
+
+| Component | Platform |
+|---|---|
+| React + Vite Frontend | Vercel |
+| Express Backend | Render Web Service |
+| PostgreSQL Database | Render PostgreSQL |
+
+### Backend Deployment – Render
+
+Connect the GitHub repository to Render and configure:
+
+| Setting | Value |
+|---|---|
+| Root Directory | `.` |
+| Build Command | `npm ci && npm --workspace=backend run prisma:generate && npm run build:backend` |
+| Pre-Deploy Command | `npm --workspace=backend run prisma:migrate:deploy` |
+| Start Command | `npm --workspace=backend run start` |
+| Health Check Path | `/api/health` |
+
+Configure production environment variables in Render:
+
+- `NODE_ENV`
+- `DATABASE_URL`
+- `CLIENT_ORIGIN`
+- `TRUST_PROXY`
+- `APP_URL`
+- `BACKEND_PUBLIC_URL`
+- `LLM_PROVIDER`
+- `LLM_API_KEY`
+- `LLM_MODEL`
+- `EMAIL_PROVIDER`
+- `EMAIL_API_KEY` (if using Resend)
+- `EMAIL_FROM_ADDRESS` (if using Resend)
+
+Use your actual Render PostgreSQL connection string and deployed application URLs.
+
+### Frontend Deployment – Vercel
+
+Import the GitHub repository into Vercel.
+
+Configure:
+
+| Setting | Value |
+|---|---|
+| Root Directory | `frontend` |
+| Build Command | `npm run build` |
+| Output Directory | `dist` |
+
+Add the following production environment variable:
+
+```env
+VITE_API_BASE_URL=https://YOUR-RENDER-BACKEND.onrender.com/api
+```
+
+Replace the example with your actual Render backend URL.
+
+**Deployment status:** Production deployment is pending. Add the live application URL here after successful deployment.
+
+**Live Application:** [Add deployed Vercel URL]
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/health` | Backend health check |
+| GET | `/api/health/ready` | Database readiness check |
+| POST | `/api/ai-intake/extract` | Extract workload information using AI |
+| GET | `/api/pricing` | Retrieve model pricing information |
+| POST | `/api/cost-engine/analyze` | Perform deterministic cost analysis |
+| POST | `/api/leads` | Submit a lead |
+| POST | `/api/reports` | Create a public report |
+| GET | `/api/reports/manage/:analysisId` | Manage public reports |
+| POST | `/api/reports/:reportId/revoke` | Revoke a public report |
+| GET | `/api/reports/public/:token` | Retrieve a sanitized public report |
+| GET | `/api/reports/public/:token/og-image.png` | Generate a social preview image |
+| GET | `/report/:token` | Public report crawler metadata |
+
+## Decisions
+
+### 1. Deterministic Cost Calculations Instead of LLM Calculations
+
+**Decision:** Use a deterministic cost engine with BigInt-based pico-dollar arithmetic.
+
+**Reason:** Financial calculations should be reproducible and auditable. Using an LLM to calculate prices or savings could introduce inconsistencies. A deterministic engine ensures that the same workload and pricing inputs produce the same results.
+
+### 2. Separate Compatible and Conditional Savings
+
+**Decision:** Display compatible savings separately from conditional model alternatives.
+
+**Reason:** A cheaper model is not automatically suitable for every workload. Cross-provider and lower-tier alternatives may require quality and latency testing. Separating these savings avoids presenting unverified potential savings as guaranteed results.
+
+### 3. PostgreSQL-Backed AI Budget Reservations
+
+**Decision:** Implement atomic database reservations for the daily AI spending limit.
+
+**Reason:** Concurrent requests could otherwise pass individual budget checks and collectively exceed the application-level spending limit. Database-backed reservations provide stronger concurrency protection.
+
+### 4. Separate Frontend and Backend Hosting
+
+**Decision:** Use Vercel for the frontend and Render for the backend and database.
+
+**Reason:** Separating services allows independent deployment, keeps API secrets on the backend, and removes the requirement to run PostgreSQL locally in production.
+
+### 5. Hashed Tokens for Public Reports
+
+**Decision:** Store hashed public sharing tokens and expose sanitized report snapshots.
+
+**Reason:** Public reports should not reveal private customer information, company names, internal IDs, or ownership credentials. Token expiration and revocation provide additional access control.
+
+## Testing
+
+The latest recorded automated test results from Phase 9:
+
+| Test Suite | Test Files | Passed |
+|---|---:|---:|
+| Backend | 15 | 116 |
+| Frontend | 11 | 36 |
+| **Total** | **26** | **152** |
+
+**152 tests passed, 0 failed, and 0 skipped.**
+
+Run the tests:
+
+```bash
+npm run test
+```
+
+Run additional quality checks:
+
+```bash
+npm run format:check
+npm run lint
+npm run typecheck
+npm run build
+npm --workspace=backend run prisma:validate
+```
+
+GitHub Actions provides automated CI checks for formatting, linting, typechecking, migrations, tests, and production builds.
+
+## Security and Limitations
+
+- Backend API keys are never intentionally exposed to the frontend.
+- Zod validates incoming request data.
+- Helmet provides HTTP security headers.
+- CORS uses an explicit origin allowlist.
+- Lead submissions require consent.
+- Public reports exclude private lead information.
+- The AI daily budget is an application-level control and does not replace provider-side billing limits.
+- Current in-memory rate limiters are process-local; multi-instance deployments require a shared store.
+- Rich social previews for Vercel-hosted report URLs require crawler routing to the backend.
+
+## Project Structure
 
 ```text
-.
-├── .env.example
+meterline/
+│
 ├── .github/
 │   └── workflows/
 │       └── ci.yml
-├── .prettierignore
-├── .prettierrc
+│
+├── docs/
+│   ├── diagrams/
+│   ├── research/
+│   └── screenshots/
+│       ├── 01-landing-page.png
+│       ├── 02-workload-input.png
+│       ├── 03-ai-workload-intake.png
+│       └── 04-results-dashboard.png
+│
+├── backend/
+│   ├── prisma/
+│   │   ├── migrations/
+│   │   └── schema.prisma
+│   ├── src/
+│   │   ├── config/
+│   │   ├── controllers/
+│   │   ├── middleware/
+│   │   ├── modules/
+│   │   │   ├── ai-intake/
+│   │   │   ├── cost-engine/
+│   │   │   ├── email/
+│   │   │   ├── leads/
+│   │   │   ├── pricing/
+│   │   │   ├── reports/
+│   │   │   └── workload/
+│   │   ├── routes/
+│   │   ├── app.ts
+│   │   └── server.ts
+│   └── package.json
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── features/
+│   │   ├── hooks/
+│   │   ├── layouts/
+│   │   ├── pages/
+│   │   ├── services/
+│   │   ├── types/
+│   │   └── utils/
+│   ├── vercel.json
+│   └── package.json
+│
+├── .env.example
 ├── ARCHITECTURE.md
 ├── BUILD_LOG.md
 ├── CUSTOMER_CONVERSATIONS.md
@@ -143,73 +435,24 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for system diagrams, database ER schema, 
 ├── TESTS.md
 ├── UNIT_ECONOMICS.md
 ├── package.json
-├── package-lock.json
-├── docs/
-│   ├── diagrams/
-│   ├── research/
-│   └── screenshots/
-├── backend/
-│   ├── .env.example
-│   ├── eslint.config.mjs
-│   ├── package.json
-│   ├── tsconfig.json
-│   ├── vitest.config.ts
-│   ├── prisma/
-│   │   ├── schema.prisma
-│   │   └── migrations/
-│   │       ├── 20261217000000_init/
-│   │       ├── 20261217095039_add_ai_daily_usage/
-│   │       ├── 20261218090800_add_lead_capture_fields/
-│   │       ├── 20261218101200_add_public_reports/
-│   │       └── migration_lock.toml
-│   ├── src/
-│   │   ├── app.ts
-│   │   ├── server.ts
-│   │   ├── config/
-│   │   ├── controllers/
-│   │   ├── middleware/
-│   │   ├── modules/
-│   │   │   ├── ai-intake/
-│   │   │   ├── cost-engine/
-│   │   │   ├── email/
-│   │   │   ├── leads/
-│   │   │   ├── pricing/
-│   │   │   ├── reports/
-│   │   │   └── workload/
-│   │   ├── routes/
-│   │   └── utils/
-│   └── tests/
-└── frontend/
-    ├── .env.example
-    ├── components.json
-    ├── eslint.config.mjs
-    ├── index.html
-    ├── package.json
-    ├── postcss.config.js
-    ├── tailwind.config.ts
-    ├── tsconfig.app.json
-    ├── tsconfig.json
-    ├── tsconfig.node.json
-    ├── vercel.json
-    ├── vite.config.ts
-    ├── vitest.config.ts
-    └── src/
-        ├── App.tsx
-        ├── index.css
-        ├── main.tsx
-        ├── components/
-        │   ├── dashboard/
-        │   ├── ui/
-        │   └── workloads/
-        ├── features/
-        │   ├── dashboard/
-        │   ├── leads/
-        │   └── workloads/
-        ├── hooks/
-        ├── layouts/
-        ├── pages/
-        ├── services/
-        ├── test/
-        ├── types/
-        └── utils/
+└── package-lock.json
 ```
+
+## Project Documentation
+
+- [Architecture](ARCHITECTURE.md)
+- [Build Log](BUILD_LOG.md)
+- [Testing](TESTS.md)
+- [Pricing Sources](PRICING_SOURCES.md)
+- [Model Tiers](MODEL_TIERS.md)
+- [AI Prompts](PROMPTS.md)
+- [Go-to-Market Strategy](GTM.md)
+- [Unit Economics](UNIT_ECONOMICS.md)
+- [Metrics](METRICS.md)
+- [Landing Page Copy](LANDING_COPY.md)
+- [Customer Conversations](CUSTOMER_CONVERSATIONS.md)
+- [Retrospective](RETRO.md)
+
+---
+
+**Meterline – Making LLM spending transparent, measurable, and optimizable.**
